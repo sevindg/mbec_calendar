@@ -847,9 +847,15 @@
 
                 if (fbAuth) {
                     onAuthStateChanged(fbAuth, (user) => {
+                        const prevUid = this.authUser ? this.authUser.uid : null;
                         this.authUser = user;
                         if (user && user.email) {
                             this.applyRoleFromEmail(user.email);
+                            if (fbDb && prevUid !== user.uid) {
+                                this.subscribeToFirestore();
+                            }
+                        } else if (fbDb && prevUid && !user) {
+                            this.subscribeToFirestore();
                         }
                         this.renderAll();
                     });
@@ -872,27 +878,34 @@
 
             applyRoleFromEmail(rawEmail) {
                 const email = String(rawEmail || '').trim().toLowerCase();
-                if (!email) return;
+                if (!email) return false;
+                if (this.state.isPreviewingRole) return true;
                 if (ADMIN_EMAILS.map(e => e.toLowerCase()).includes(email)) {
                     this.state.accessRole = 'admin';
-                    return;
+                    this.closeTeacherIdentityModal();
+                    return true;
                 }
                 const matchedTeacher = this.data.teachers.find(t => (t.email || '').trim().toLowerCase() === email);
                 if (matchedTeacher) {
                     this.state.accessRole = 'teacher';
                     this.state.activeTeacherId = matchedTeacher.id;
                     this.state.lockedTeacherFromUrl = true;
-                    return;
+                    this.closeTeacherIdentityModal();
+                    return true;
                 }
                 const matchedEditor = this.data.editors.find(e => (e.email || '').trim().toLowerCase() === email);
                 if (matchedEditor) {
                     this.state.accessRole = 'editor';
-                    return;
+                    this.closeTeacherIdentityModal();
+                    return true;
                 }
                 const matchedStudio = this.data.studios.find(s => (s.email || '').trim().toLowerCase() === email);
                 if (matchedStudio) {
                     this.state.accessRole = 'studio';
+                    this.closeTeacherIdentityModal();
+                    return true;
                 }
+                return false;
             },
 
             async toggleGoogleAuth() {
@@ -904,13 +917,26 @@
                     } else {
                         const res = await signInWithPopup(fbAuth, fbProvider);
                         if (res.user) {
-                            this.applyRoleFromEmail(res.user.email);
-                            this.showToast(`Вход выполнен: ${res.user.email}`, 'success');
+                            const matched = this.applyRoleFromEmail(res.user.email);
+                            if (matched) {
+                                this.showToast(`Вход выполнен: ${res.user.email}`, 'success');
+                            } else {
+                                this.showToast(`Вход: ${res.user.email} (почта пока не добавлена в Справочники)`, 'info');
+                            }
+                            this.renderAll();
                         }
                     }
                 } catch (err) {
                     console.warn('Google Auth error:', err);
-                    this.showToast('Не удалось войти через Google (проверьте Authorized domains в Firebase)', 'error');
+                    const code = err && err.code ? String(err.code) : '';
+                    if (code === 'auth/popup-closed-by-user') return;
+                    if (code === 'auth/operation-not-allowed') {
+                        this.showToast('Включите Google Sign-In в Firebase → Authentication → Sign-in method', 'error');
+                    } else if (code === 'auth/unauthorized-domain') {
+                        this.showToast('Добавьте этот домен в Firebase → Authentication → Settings → Authorized domains', 'error');
+                    } else {
+                        this.showToast('Не удалось войти через Google', 'error');
+                    }
                 }
             },
 
@@ -999,6 +1025,9 @@
                         });
                         this.pendingRemoteBookings = null;
                         this.pendingRemoteFree = null;
+                        if (this.authUser && this.authUser.email) {
+                            this.applyRoleFromEmail(this.authUser.email);
+                        }
                         this.persistLocalSnapshot();
                         this.populateFilterDropdowns();
                         this.renderAll();
@@ -1020,7 +1049,16 @@
                     }
                 }, (err) => {
                     console.warn('Firestore directories listener error:', err);
-                    this.showToast('Нет доступа к Firestore (проверьте правила безопасности)', 'error');
+                    if (err && err.code === 'permission-denied') {
+                        this.showToast(
+                            this.authUser
+                                ? 'У этой почты нет доступа (добавьте её в Справочники у организатора)'
+                                : 'Нажмите «Войти через Google», чтобы загрузить расписание',
+                            'info'
+                        );
+                    } else {
+                        this.showToast('Нет доступа к Firestore (проверьте правила безопасности)', 'error');
+                    }
                 });
 
                 const unsubBookings = onSnapshot(collection(fbDb, 'bookings'), (snap) => {
@@ -1057,17 +1095,32 @@
                 this.unsubscribes.push(unsubDirs, unsubBookings, unsubFree);
             },
 
+            buildDirectoriesPayload() {
+                const cleanEmails = (arr) => [...new Set((arr || []).map(e => String(e || '').trim().toLowerCase()).filter(Boolean))];
+                const adminEmails = cleanEmails(ADMIN_EMAILS);
+                const teacherEmails = cleanEmails((this.data.teachers || []).map(t => t.email));
+                const editorEmails = cleanEmails((this.data.editors || []).map(e => e.email));
+                const studioEmails = cleanEmails((this.data.studios || []).map(s => s.email));
+                const allowedEmails = cleanEmails([...adminEmails, ...teacherEmails, ...editorEmails, ...studioEmails]);
+                return {
+                    teachers: this.data.teachers,
+                    disciplines: this.data.disciplines,
+                    editors: this.data.editors,
+                    studios: this.data.studios,
+                    adminEmails,
+                    teacherEmails,
+                    editorEmails,
+                    studioEmails,
+                    allowedEmails,
+                    updatedAt: new Date().toISOString()
+                };
+            },
+
             async saveDirectoriesToCloud() {
                 this.persistLocalSnapshot();
                 if (!fbDb) return;
                 try {
-                    await setDoc(doc(fbDb, 'meta', 'directories'), {
-                        teachers: this.data.teachers,
-                        disciplines: this.data.disciplines,
-                        editors: this.data.editors,
-                        studios: this.data.studios,
-                        updatedAt: new Date().toISOString()
-                    });
+                    await setDoc(doc(fbDb, 'meta', 'directories'), this.buildDirectoriesPayload());
                 } catch (err) {
                     console.warn('Ошибка записи справочников:', err);
                     this.showToast('Не удалось сохранить справочники в Firestore', 'error');
@@ -1128,13 +1181,7 @@
                 }
                 try {
                     const batch = writeBatch(fbDb);
-                    batch.set(doc(fbDb, 'meta', 'directories'), {
-                        teachers: this.data.teachers,
-                        disciplines: this.data.disciplines,
-                        editors: this.data.editors,
-                        studios: this.data.studios,
-                        updatedAt: new Date().toISOString()
-                    });
+                    batch.set(doc(fbDb, 'meta', 'directories'), this.buildDirectoriesPayload());
                     const nowIso = new Date().toISOString();
                     this.data.bookings.forEach(b => {
                         batch.set(doc(fbDb, 'bookings', b.id), { ...b, updatedAt: nowIso });

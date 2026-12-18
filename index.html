@@ -1,0 +1,2474 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ВидеоСтудия — Календарь и согласование съёмочных дней</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .strike-rejected {
+            text-decoration: line-through;
+            text-decoration-color: #dc2626;
+            text-decoration-thickness: 2.5px;
+        }
+        @keyframes modalPop {
+            from { opacity: 0; transform: scale(0.96) translateY(8px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .modal-animate {
+            animation: modalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- ВЕРХНЯЯ ПАНЕЛЬ НАВИГАЦИИ -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md shadow-indigo-200 shrink-0">
+                            <i class="fa-solid fa-clapperboard text-lg"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Календарь съёмок (Неделя)</h1>
+                                <span id="cloudStatusBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                    Локальный режим
+                                </span>
+                            </div>
+                            <p id="headerParticipantsSubtitle" class="text-xs text-slate-500">Преподаватели • Монтажёр: Кирилл Рекец • Площадка: Илья Даудов</p>
+                        </div>
+                    </div>
+
+                    <!-- Мобильные кнопки -->
+                    <div class="flex xl:hidden items-center gap-1.5">
+                        <button id="btnMobileShare" onclick="app.openShareLinksModal()" class="hidden items-center gap-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold px-2.5 py-2 rounded-xl transition" title="Ссылки и Firebase">
+                            <i class="fa-solid fa-share-nodes"></i>
+                        </button>
+                        <button id="btnMobileDirs" onclick="app.openDirectoriesModal()" class="hidden items-center gap-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-2.5 py-2 rounded-xl transition" title="Справочники">
+                            <i class="fa-solid fa-book-open"></i>
+                        </button>
+                        <button id="btnMobileFreeSlot" onclick="app.openFreeSlotModal()" class="hidden items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-2.5 py-2 rounded-xl shadow-sm transition" title="Отметить свободное окно площадки">
+                            <i class="fa-regular fa-clock"></i>
+                        </button>
+                        <button id="btnMobileBooking" onclick="app.openBookingModal()" class="hidden items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-sm transition">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Съёмка</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Бейдж роли и действия -->
+                <div class="flex flex-wrap items-center justify-between xl:justify-end gap-2.5">
+                    <div id="roleIdentityBadge" class="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 w-full sm:w-auto justify-between sm:justify-start"></div>
+
+                    <!-- Опциональный вход через Google (активируется после подключения Firebase Auth) -->
+                    <button id="btnGoogleAuth" onclick="app.toggleGoogleAuth()" class="hidden items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-2 rounded-xl transition shadow-sm">
+                        <i class="fa-brands fa-google text-indigo-600"></i>
+                        <span id="btnGoogleAuthLabel">Войти через Google</span>
+                    </button>
+
+                    <button id="btnShareLinks" onclick="app.openShareLinksModal()" class="hidden items-center gap-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition shadow-sm">
+                        <i class="fa-solid fa-share-nodes text-indigo-600"></i>
+                        <span>Ссылки и настройки</span>
+                    </button>
+
+                    <button id="btnDirectories" onclick="app.openDirectoriesModal()" class="hidden items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition shadow-sm">
+                        <i class="fa-solid fa-book-open text-slate-500"></i>
+                        <span>Справочники</span>
+                    </button>
+
+                    <button id="btnHeaderFreeSlot" onclick="app.openFreeSlotModal()" class="hidden items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-3.5 py-2 rounded-xl shadow-sm transition">
+                        <i class="fa-regular fa-calendar-check"></i>
+                        <span>Свободные окна</span>
+                    </button>
+
+                    <button id="btnHeaderBooking" onclick="app.openBookingModal()" class="hidden items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow-sm transition">
+                        <i class="fa-solid fa-calendar-plus"></i>
+                        <span>Назначить съёмку</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ОСНОВНОЙ КОНТЕНТ -->
+    <main class="flex-1 max-w-[1500px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <section id="kpiContainer" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></section>
+
+        <!-- ФИЛЬТРЫ -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 shadow-sm">
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 flex-1 min-w-0">
+                    <div class="relative min-w-0">
+                        <i class="fa-solid fa-filter absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+                        <select id="filterStatus" onchange="app.updateFilters()" class="w-full truncate pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="all">Все съёмки и свободные окна</option>
+                            <option value="free">Только свободные окна площадки</option>
+                            <option value="confirmed">Утверждено (3 из 3)</option>
+                            <option value="pending">Ожидает подтверждения</option>
+                            <option value="rejected">Отказ / Дата занята</option>
+                        </select>
+                    </div>
+                    <div class="relative min-w-0">
+                        <i class="fa-solid fa-graduation-cap absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+                        <select id="filterDiscipline" onchange="app.updateFilters()" class="w-full truncate pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="all">Все дисциплины</option>
+                        </select>
+                    </div>
+                    <div class="relative min-w-0">
+                        <i class="fa-solid fa-chalkboard-user absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+                        <select id="filterTeacher" onchange="app.updateFilters()" class="w-full truncate pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="all">Все преподаватели</option>
+                        </select>
+                    </div>
+                    <div class="relative min-w-0">
+                        <i class="fa-solid fa-video absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+                        <select id="filterStudio" onchange="app.updateFilters()" class="w-full truncate pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="all">Все площадки</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-1 md:pt-0 border-t md:border-t-0 border-slate-100">
+                    <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+                        <button id="btnViewCalendar" onclick="app.setViewMode('calendar')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-white text-indigo-600 shadow-sm">
+                            <i class="fa-solid fa-calendar-week"></i>
+                            <span>Неделя</span>
+                        </button>
+                        <button id="btnViewList" onclick="app.setViewMode('list')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                            <i class="fa-solid fa-list-check"></i>
+                            <span>Список</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- НЕДЕЛЬНЫЙ КАЛЕНДАРЬ + ПРАВАЯ ПАНЕЛЬ -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-7 xl:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="p-4 sm:px-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="app.changeWeek(-1)" class="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-600 transition" title="Предыдущая неделя">
+                            <i class="fa-solid fa-chevron-left text-xs"></i>
+                        </button>
+                        <h2 id="currentWeekLabel" class="text-sm sm:text-lg font-bold text-slate-900 min-w-[200px] text-center">21 — 27 декабря 2026</h2>
+                        <button onclick="app.changeWeek(1)" class="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-600 transition" title="Следующая неделя">
+                            <i class="fa-solid fa-chevron-right text-xs"></i>
+                        </button>
+                        <button id="btnWeekDec21" onclick="app.jumpToDate('2026-12-22')" class="text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition">21–27 дек</button>
+                        <button id="btnWeekDec28" onclick="app.jumpToDate('2026-12-28')" class="text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition">28 дек – 3 янв</button>
+                        <input type="date" id="weekDatePicker" onchange="app.jumpToDate(this.value)" title="Перейти к неделе выбранной даты" class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2.5 text-[11px] sm:text-xs text-slate-600">
+                        <span class="inline-flex items-center gap-1 font-medium text-emerald-700">
+                            <span class="w-2.5 h-2.5 rounded-full border-2 border-emerald-500 bg-emerald-100"></span> Свободно
+                        </span>
+                        <span class="inline-flex items-center gap-1">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Утверждено
+                        </span>
+                        <span class="inline-flex items-center gap-1">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Ожидание
+                        </span>
+                        <span class="inline-flex items-center gap-1 font-medium text-red-600">
+                            <span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> <span class="line-through">Занято</span>
+                        </span>
+                    </div>
+                </div>
+
+                <div id="calendarViewWrapper">
+                    <div id="mobileWeekStrip" class="grid grid-cols-7 md:hidden bg-slate-50 border-b border-slate-200 divide-x divide-slate-200"></div>
+                    <div id="weekGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-slate-200"></div>
+                </div>
+                <div id="listViewWrapper" class="hidden divide-y divide-slate-200 max-h-[680px] overflow-y-auto"></div>
+            </div>
+
+            <aside class="lg:col-span-5 xl:col-span-4 space-y-4">
+                <div id="roleBanner" class="rounded-2xl p-3.5 border text-xs sm:text-sm flex items-start gap-3 shadow-sm"></div>
+
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="p-4 sm:px-5 border-b border-slate-200 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600">Выбранный день недели</p>
+                            <h3 id="selectedDateTitle" class="text-base sm:text-lg font-bold text-slate-900 mt-0.5">Вторник, 22 декабря 2026</h3>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button id="btnDayFreeSlot" onclick="app.openFreeSlotModal(app.state.selectedDate)" class="hidden items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold px-2.5 py-2 rounded-xl transition">
+                                <i class="fa-regular fa-clock"></i><span>+ Свободно</span>
+                            </button>
+                            <button id="btnDayBooking" onclick="app.openBookingModal(app.state.selectedDate)" class="hidden items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-sm transition">
+                                <i class="fa-solid fa-plus"></i><span>+ Съёмка</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="dayFreeSlotsContainer" class="px-4 sm:px-5 pt-4 empty:hidden"></div>
+                    <div id="dayBookingsContainer" class="p-4 sm:p-5 space-y-4 max-h-[720px] overflow-y-auto"></div>
+                </div>
+            </aside>
+        </div>
+    </main>
+
+    <!-- МОДАЛЬНОЕ ОКНО: НАЗНАЧИТЬ / ПЕРЕНЕСТИ СЪЁМКУ -->
+    <div id="bookingModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden modal-animate my-8">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                        <i class="fa-solid fa-calendar-check"></i>
+                    </div>
+                    <h3 id="bookingModalTitle" class="text-lg font-bold text-slate-900">Назначить съёмочный день</h3>
+                </div>
+                <button onclick="app.closeBookingModal()" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <form id="bookingForm" onsubmit="app.saveBooking(event)" class="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+                <input type="hidden" id="bookingEditId" value="">
+
+                <div id="rescheduleNotice" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 space-y-2">
+                    <div class="font-bold flex items-center gap-1.5 text-amber-800">
+                        <i class="fa-solid fa-arrows-rotate"></i>
+                        <span>Перенос отклонённой съёмки на новую дату</span>
+                    </div>
+                    <p>Выберите свободное окно площадки ниже или укажите новую дату — согласование обновится.</p>
+                    <label class="flex items-center gap-2 pt-1 cursor-pointer font-medium text-slate-800">
+                        <input type="checkbox" id="keepRejectedHistory" class="rounded text-indigo-600 focus:ring-indigo-500">
+                        <span>Оставить старый слот зачёркнутым в календаре как «Занято»</span>
+                    </label>
+                </div>
+
+                <div id="freeSlotsQuickPick" class="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3 space-y-2"></div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Дисциплина *</label>
+                    <select id="formDiscipline" onchange="app.onDisciplineChange(this.value)" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Тема съёмки / комментарий</label>
+                    <input type="text" id="formTopic" placeholder="Например: Лекция 4. Практический разбор кейсов" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-sky-50/60 border border-sky-200/80 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="text-xs font-bold text-sky-900 uppercase tracking-wider flex items-center gap-1.5">
+                            <i class="fa-solid fa-file-lines text-sky-600"></i>
+                            <span>Google Документы с суфлёрами</span>
+                        </label>
+                        <button type="button" onclick="app.addPrompterInputRow()" class="inline-flex items-center gap-1 text-xs font-bold text-sky-700 hover:text-sky-900 bg-white hover:bg-sky-100 border border-sky-200 px-2.5 py-1 rounded-lg transition shadow-sm">
+                            <i class="fa-solid fa-plus"></i><span>Добавить ещё ссылку</span>
+                        </button>
+                    </div>
+                    <div id="prompterLinksContainer" class="space-y-2"></div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Дата съёмки *</label>
+                        <input type="date" id="formDate" onchange="app.checkSlotConflicts()" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Начало *</label>
+                        <input type="time" id="formStartTime" onchange="app.checkSlotConflicts()" required value="10:00" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Окончание *</label>
+                        <input type="time" id="formEndTime" onchange="app.checkSlotConflicts()" required value="12:00" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <div id="dayOccupiedSlotsBox" class="hidden rounded-xl bg-slate-100 border border-slate-200 p-3 text-xs text-slate-700 space-y-1.5"></div>
+
+                <div id="freeMatchNotice" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-800 flex items-start gap-2">
+                    <i class="fa-solid fa-circle-check mt-0.5 text-emerald-600"></i>
+                    <span id="freeMatchNoticeText"></span>
+                </div>
+
+                <div id="conflictWarning" class="hidden rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700 flex items-start gap-2">
+                    <i class="fa-solid fa-triangle-exclamation mt-0.5 text-red-600"></i>
+                    <span id="conflictWarningText"></span>
+                </div>
+
+                <div class="pt-2 border-t border-slate-100 space-y-3">
+                    <p class="text-xs font-bold text-indigo-600 uppercase tracking-wider">Участники согласования (все 3 стороны)</p>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">1. Преподаватель *</label>
+                        <select id="formTeacher" onchange="app.renderDisciplineTeacherChips()" required class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                        <div id="disciplineTeachersHint" class="hidden mt-2 p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200/80 space-y-1.5"></div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">2. Монтажёр *</label>
+                        <select id="formEditor" required class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">3. Съёмочная площадка *</label>
+                        <select id="formStudio" onchange="app.checkSlotConflicts()" required class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                    </div>
+                </div>
+
+                <label id="autoConfirmWrapper" class="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+                    <input type="checkbox" id="formAutoConfirmTeacher" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
+                    <span class="text-xs sm:text-sm text-slate-700">Сразу отметить согласие преподавателя (если дату выбрал сам преподаватель)</span>
+                </label>
+
+                <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                    <button type="button" onclick="app.closeBookingModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">Отмена</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ОТКАЗ -->
+    <div id="rejectModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-red-200 overflow-hidden modal-animate">
+            <div class="px-6 py-4 bg-red-50 border-b border-red-100 flex items-center justify-between">
+                <div class="flex items-center gap-2.5 text-red-700">
+                    <i class="fa-solid fa-ban text-lg"></i>
+                    <h3 class="text-base font-bold">Отклонить дату съёмки</h3>
+                </div>
+                <button onclick="app.closeRejectModal()" class="w-8 h-8 rounded-lg text-red-400 hover:text-red-700 hover:bg-red-100 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form onsubmit="app.confirmRejection(event)" class="p-6 space-y-4">
+                <input type="hidden" id="rejectBookingId">
+                <input type="hidden" id="rejectRoleKey">
+                <p class="text-sm text-slate-600 leading-relaxed">
+                    Дата будет отмечена <span class="text-red-600 font-bold line-through">красным зачёркнутым цветом</span> как занятая, чтобы участники выбрали другое время.
+                </p>
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="app.setRejectReason('Занято в это время')" class="text-xs bg-slate-100 hover:bg-red-50 hover:text-red-700 border border-slate-200 px-2.5 py-1.5 rounded-lg font-medium">Занято в это время</button>
+                    <button type="button" onclick="app.setRejectReason('Параллельная съёмка / эфир')" class="text-xs bg-slate-100 hover:bg-red-50 hover:text-red-700 border border-slate-200 px-2.5 py-1.5 rounded-lg font-medium">Параллельная съёмка</button>
+                    <button type="button" onclick="app.setRejectReason('Техническое обслуживание')" class="text-xs bg-slate-100 hover:bg-red-50 hover:text-red-700 border border-slate-200 px-2.5 py-1.5 rounded-lg font-medium">Тех. обслуживание</button>
+                    <button type="button" onclick="app.setRejectReason('Не подходит по графику')" class="text-xs bg-slate-100 hover:bg-red-50 hover:text-red-700 border border-slate-200 px-2.5 py-1.5 rounded-lg font-medium">Не подходит по графику</button>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">Комментарий к отказу</label>
+                    <input type="text" id="rejectReasonInput" value="Занято на выбранное время" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500">
+                </div>
+                <div class="pt-2 flex items-center justify-end gap-2.5">
+                    <button type="button" onclick="app.closeRejectModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold">Отмена</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold flex items-center gap-1.5">
+                        <i class="fa-solid fa-xmark"></i><span>Отказать</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: СПРАВОЧНИКИ (С ПОЛЯМИ EMAIL И ПРИВЯЗКОЙ К ДИСЦИПЛИНАМ) -->
+    <div id="directoriesModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden modal-animate my-8">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                        <i class="fa-solid fa-database"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-bold text-slate-900">Справочники студии</h3>
+                        <p class="text-xs text-slate-500">Добавляйте дисциплины, преподавателей и email для автописем и входа через Google</p>
+                    </div>
+                </div>
+                <button onclick="app.closeDirectoriesModal()" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="px-6 pt-3 bg-slate-50/50 border-b border-slate-200 flex gap-2 overflow-x-auto">
+                <button onclick="app.switchDirectoryTab('disciplines')" id="dirTab_disciplines" class="px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap">Дисциплины</button>
+                <button onclick="app.switchDirectoryTab('teachers')" id="dirTab_teachers" class="px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">Преподаватели и email</button>
+                <button onclick="app.switchDirectoryTab('editors')" id="dirTab_editors" class="px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">Монтажёры</button>
+                <button onclick="app.switchDirectoryTab('studios')" id="dirTab_studios" class="px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">Площадки</button>
+            </div>
+
+            <div id="directoryContent" class="p-6 max-h-[60vh] overflow-y-auto space-y-4"></div>
+
+            <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <button onclick="app.resetDemoData()" class="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline flex items-center gap-1.5">
+                    <i class="fa-solid fa-rotate-left"></i><span>Восстановить исходный график</span>
+                </button>
+                <button onclick="app.closeDirectoriesModal()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition">Готово</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: СВОБОДНЫЕ ОКНА ПЛОЩАДКИ -->
+    <div id="freeSlotModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-emerald-200 overflow-hidden modal-animate my-8">
+            <div class="px-6 py-4 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                        <i class="fa-regular fa-calendar-check"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-bold text-slate-900">Свободное время площадки</h3>
+                        <p class="text-xs text-emerald-800">Отметьте даты и часы, когда площадка свободна</p>
+                    </div>
+                </div>
+                <button onclick="app.closeFreeSlotModal()" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-emerald-100 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <form onsubmit="app.saveFreeSlot(event)" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Съёмочная площадка *</label>
+                    <select id="freeSlotStudio" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800"></select>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Дата *</label>
+                        <input type="date" id="freeSlotDate" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">С *</label>
+                        <input type="time" id="freeSlotStartTime" required value="10:00" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">До *</label>
+                        <input type="time" id="freeSlotEndTime" required value="14:00" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Комментарий</label>
+                    <input type="text" id="freeSlotNote" placeholder="Например: Свет и телесуфлёр готовы" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                </div>
+                <div class="flex items-center justify-end gap-2.5 pt-2">
+                    <button type="button" onclick="app.closeFreeSlotModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold">Закрыть</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center gap-1.5">
+                        <i class="fa-solid fa-plus"></i><span>Добавить окно</span>
+                    </button>
+                </div>
+                <div class="pt-4 border-t border-slate-200 space-y-2">
+                    <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Отмеченные свободные окна:</p>
+                    <div id="freeSlotsModalList" class="space-y-1.5 max-h-44 overflow-y-auto"></div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ВЫБОР ПРЕПОДАВАТЕЛЯ -->
+    <div id="teacherIdentityModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-indigo-200 overflow-hidden modal-animate my-8">
+            <div class="px-6 py-4 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
+                        <i class="fa-solid fa-chalkboard-user"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-bold text-slate-900">Вход для преподавателя</h3>
+                        <p class="text-xs text-indigo-800">Выберите ваше ФИО для записи на съёмку</p>
+                    </div>
+                </div>
+                <button id="btnCloseTeacherModal" onclick="app.closeTeacherIdentityModal()" class="hidden w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-indigo-100 items-center justify-center">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    Выбирайте свободные окна и прикрепляйте ссылки на суфлёры. Слоты других преподавателей видны как занятые.
+                </p>
+                <div id="teacherIdentityList" class="space-y-2 max-h-[52vh] overflow-y-auto pr-1"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ССЫЛКИ, FIREBASE И GOOGLE APPS SCRIPT -->
+    <div id="shareLinksModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden modal-animate my-8">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
+                        <i class="fa-solid fa-share-nodes"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-bold text-slate-900">Ссылки, синхронизация и уведомления</h3>
+                        <p class="text-xs text-slate-500">Ролевые ссылки участникам, Cloud Firestore и отправка писем</p>
+                    </div>
+                </div>
+                <button onclick="app.closeShareLinksModal()" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+                <!-- Статус Firebase Cloud Firestore -->
+                <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
+                            <i class="fa-solid fa-cloud text-emerald-600"></i>
+                            Облачная база (Firebase Cloud Firestore)
+                        </span>
+                        <span id="cloudModalBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-200 text-slate-700">Локальный режим</span>
+                    </div>
+                    <p class="text-xs text-emerald-950/85 leading-relaxed">
+                        В отличие от перезаписи JSON, Firestore сохраняет <b>каждую съёмку и окно отдельно в реальном времени</b> — участники больше не перезатрут изменения друг друга. Вставьте свой объект <code class="bg-white px-1 rounded border border-emerald-200">FIREBASE_CONFIG</code> прямо в начало скрипта внутри этого HTML-файла.
+                    </p>
+                    <div id="cloudUploadControls" class="hidden pt-1 flex flex-wrap gap-2">
+                        <button type="button" onclick="app.uploadLocalDataToFirestore()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition">
+                            Выгрузить текущие записи в пустой Firestore
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Google Apps Script (отправка писем с Gmail) -->
+                <div class="p-4 rounded-xl bg-sky-50/70 border border-sky-200 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-sky-900 flex items-center gap-1.5">
+                            <i class="fa-solid fa-envelope text-sky-600"></i>
+                            Автописьма на почту (Google Apps Script)
+                        </span>
+                        <span id="emailHookBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-200 text-slate-700">Не подключено</span>
+                    </div>
+                    <p class="text-xs text-sky-950/80 leading-relaxed">
+                        Вставьте URL веб-приложения Google Apps Script (файл <code>email-script.gs</code>) — при создании съёмки, подтверждении или отказе письма уйдут нужным участникам прямо с вашей почты Gmail.
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="url" id="gasWebhookInput" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 px-3 py-2 bg-white border border-sky-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                        <button type="button" onclick="app.saveGasWebhookUrl()" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-xl transition shrink-0">Сохранить</button>
+                        <button type="button" onclick="app.sendTestEmail()" class="px-3 py-2 bg-white hover:bg-sky-100 text-sky-800 border border-sky-300 text-xs font-bold rounded-xl transition shrink-0">Тест</button>
+                    </div>
+                </div>
+
+                <!-- Базовый URL сайта -->
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Адрес опубликованного календаря</label>
+                    <input type="text" id="shareBaseUrlInput" oninput="app.renderShareLinksContent()" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="https://ваш-ник.github.io/video-studio/">
+                    <p class="text-[11px] text-slate-500">Адрес базы теперь скрыт внутри HTML — в ссылках только чистая роль участника.</p>
+                </div>
+
+                <div id="shareLinksCardsContainer" class="space-y-3"></div>
+            </div>
+
+            <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+                <button onclick="app.closeShareLinksModal()" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition">Закрыть</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ПЛАВАЮЩАЯ ПАНЕЛЬ ВОЗВРАТА ИЗ ПРЕДПРОСМОТРА -->
+    <div id="previewReturnBar" class="fixed bottom-4 left-4 z-40 hidden items-center gap-2.5 bg-slate-900/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700 text-xs">
+        <span class="flex items-center gap-1.5 text-amber-300 font-semibold">
+            <i class="fa-regular fa-eye"></i>
+            <span id="previewReturnLabel">Предпросмотр</span>
+        </span>
+        <button onclick="app.exitRolePreview()" class="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold transition">
+            Вернуться к организатору
+        </button>
+    </div>
+
+    <!-- TOASTS -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- МОДУЛЬ ПРИЛОЖЕНИЯ (CDN FIREBASE + ЧИСТЫЙ HTML) -->
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+        import {
+            getFirestore,
+            collection,
+            doc,
+            setDoc,
+            deleteDoc,
+            getDocs,
+            onSnapshot,
+            writeBatch,
+        } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+        import {
+            getAuth,
+            GoogleAuthProvider,
+            signInWithPopup,
+            signOut,
+            onAuthStateChanged,
+        } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+
+        /**
+         * === ШАГ 1: ВСТАВЬТЕ КОНФИГ ВАШЕГО ОТДЕЛЬНОГО ПРОЕКТА FIREBASE ===
+         * Firebase Console -> Project settings -> Your apps -> Web app (</>) -> firebaseConfig
+         * Пока apiKey пустой, календарь работает в локальном режиме (localStorage).
+         */
+        const FIREBASE_CONFIG = {
+            apiKey: "AIzaSyCdKYM0l7nh_SL5l_3RY4-HD9bRJaaaIsg",
+            authDomain: "calendar-mbek.firebaseapp.com",
+            projectId: "calendar-mbek",
+            storageBucket: "calendar-mbek.firebasestorage.app",
+            messagingSenderId: "504356511002",
+            appId: "1:504356511002:web:5cd4c421171052d7b6e0a3",
+            measurementId: "G-57N8NQGBLK"
+        };
+
+        /**
+         * === ШАГ 3 (по желанию): URL вашего Google Apps Script (email-script.gs) ===
+         * Можно указать прямо здесь или сохранить в окне «Ссылки и настройки».
+         */
+        const DEFAULT_GAS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbw1Q9mAiRZrSb2mKZJPD1EbiE6pw58AoWHCoA_PC9uwq1Sqzqtc29RxgOAv4QEt5pjkqg/exec";
+
+        // Почта организатора (получает копии / определяется как администратор при входе через Google)
+        const ADMIN_EMAILS = [
+            "s.bahshalieva@rebotica.ru"
+        ];
+
+        const STORAGE_KEY = 'shooting_calendar_week_v6';
+        const TEACHER_SESSION_KEY = 'shooting_calendar_active_teacher_v6';
+        const GAS_WEBHOOK_KEY = 'shooting_calendar_gas_webhook_v6';
+
+        const MONTHS_GENITIVE = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+        const MONTHS_SHORT = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+        const WEEKDAYS_SHORT = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+        const WEEKDAYS_FULL = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
+
+        const DISCIPLINE_COLORS = [
+            { badge: 'bg-amber-100 text-amber-900 border-amber-200', dot: 'bg-amber-500' },
+            { badge: 'bg-sky-100 text-sky-900 border-sky-200', dot: 'bg-sky-500' },
+            { badge: 'bg-violet-100 text-violet-900 border-violet-200', dot: 'bg-violet-500' },
+            { badge: 'bg-emerald-100 text-emerald-900 border-emerald-200', dot: 'bg-emerald-500' },
+            { badge: 'bg-rose-100 text-rose-900 border-rose-200', dot: 'bg-rose-500' },
+            { badge: 'bg-indigo-100 text-indigo-900 border-indigo-200', dot: 'bg-indigo-500' },
+            { badge: 'bg-teal-100 text-teal-900 border-teal-200', dot: 'bg-teal-500' }
+        ];
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        function parseISODate(isoStr) {
+            const parts = String(isoStr || '2026-12-22').split('-').map(Number);
+            return new Date(parts[0] || 2026, (parts[1] || 12) - 1, parts[2] || 22);
+        }
+        function formatISODate(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+        function addDays(isoStr, days) {
+            const dt = parseISODate(isoStr);
+            dt.setDate(dt.getDate() + days);
+            return formatISODate(dt);
+        }
+        function getMondayOfDate(isoStr) {
+            const dt = parseISODate(isoStr);
+            const day = dt.getDay();
+            dt.setDate(dt.getDate() + (day === 0 ? -6 : 1 - day));
+            return formatISODate(dt);
+        }
+        function timeToMinutes(t) {
+            const [h, m] = String(t || '00:00').split(':').map(Number);
+            return (h || 0) * 60 + (m || 0);
+        }
+        function intervalsOverlap(startA, endA, startB, endB) {
+            return timeToMinutes(startA) < timeToMinutes(endB) && timeToMinutes(endA) > timeToMinutes(startB);
+        }
+        function copyTextToClipboard(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.top = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            ta.setSelectionRange(0, text.length);
+            let ok = false;
+            try { ok = document.execCommand('copy'); } catch { ok = false; }
+            document.body.removeChild(ta);
+            return ok;
+        }
+
+        function getInitialSeedData() {
+            return {
+                teachers: [
+                    { id: 't1', name: 'Немтырев Ярослав Игоревич', email: '' },
+                    { id: 't2', name: 'Ганзий Юлия Валентиновна', email: '' },
+                    { id: 't3', name: 'Яна Магомедовна Кузьмина', email: '' },
+                    { id: 't4', name: 'Екатерина Зимина', email: '' },
+                    { id: 't5', name: 'Мария Ижболдина', email: '' },
+                    { id: 't6', name: 'Мышкин Константин', email: '' },
+                    { id: 't7', name: 'Князева Анна Викторовна', email: '' },
+                    { id: 't8', name: 'Ярослав Хабаров', email: '' },
+                    { id: 't9', name: 'Чеснокова Надежда Николаевна', email: '' }
+                ],
+                disciplines: [
+                    { id: 'd1', name: 'Нефтянка (СЭГН)', teacherIds: ['t1', 't2', 't3'], colorIdx: 0 },
+                    { id: 'd2', name: 'Туризм и гостеприимство', teacherIds: ['t4'], colorIdx: 1 },
+                    { id: 'd3', name: 'Реклама', teacherIds: ['t5'], colorIdx: 2 },
+                    { id: 'd4', name: 'Торговое дело (МДК.03.01 Технология продаж потребительских товаров и координация работы с клиентами)', teacherIds: ['t6', 't7'], colorIdx: 3 },
+                    { id: 'd5', name: 'Торговое дело (МДК.01.02 Организация и осуществления продаж)', teacherIds: ['t7'], colorIdx: 4 },
+                    { id: 'd6', name: 'РУПО', teacherIds: ['t8'], colorIdx: 5 },
+                    { id: 'd7', name: 'Юриспруденция', teacherIds: ['t9'], colorIdx: 6 }
+                ],
+                editors: [{ id: 'e1', name: 'Кирилл Рекец', email: '' }],
+                studios: [{ id: 's1', name: 'Илья Даудов (Съёмочная площадка)', email: '' }],
+                freeSlots: [],
+                bookings: [
+                    {
+                        id: 'b_2026_12_22_1000', date: '2026-12-22', startTime: '10:00', endTime: '12:00',
+                        disciplineId: 'd2', teacherId: 't4', editorId: 'e1', studioId: 's1', topic: '', prompterDocs: [],
+                        approvals: {
+                            teacher: { status: 'confirmed', reason: '', updatedAt: '2026-12-18T10:00:00' },
+                            editor: { status: 'pending', reason: '', updatedAt: null },
+                            studio: { status: 'pending', reason: '', updatedAt: null }
+                        }
+                    },
+                    {
+                        id: 'b_2026_12_22_1300', date: '2026-12-22', startTime: '13:00', endTime: '15:00',
+                        disciplineId: 'd5', teacherId: 't7', editorId: 'e1', studioId: 's1', topic: '', prompterDocs: [],
+                        approvals: {
+                            teacher: { status: 'confirmed', reason: '', updatedAt: '2026-12-18T10:05:00' },
+                            editor: { status: 'pending', reason: '', updatedAt: null },
+                            studio: { status: 'pending', reason: '', updatedAt: null }
+                        }
+                    },
+                    {
+                        id: 'b_2026_12_23_0900', date: '2026-12-23', startTime: '09:00', endTime: '12:00',
+                        disciplineId: 'd3', teacherId: 't5', editorId: 'e1', studioId: 's1', topic: '', prompterDocs: [],
+                        approvals: {
+                            teacher: { status: 'confirmed', reason: '', updatedAt: '2026-12-18T10:10:00' },
+                            editor: { status: 'pending', reason: '', updatedAt: null },
+                            studio: { status: 'pending', reason: '', updatedAt: null }
+                        }
+                    },
+                    {
+                        id: 'b_2026_12_24_0900', date: '2026-12-24', startTime: '09:00', endTime: '12:00',
+                        disciplineId: 'd3', teacherId: 't5', editorId: 'e1', studioId: 's1', topic: '', prompterDocs: [],
+                        approvals: {
+                            teacher: { status: 'confirmed', reason: '', updatedAt: '2026-12-18T10:15:00' },
+                            editor: { status: 'pending', reason: '', updatedAt: null },
+                            studio: { status: 'pending', reason: '', updatedAt: null }
+                        }
+                    },
+                    {
+                        id: 'b_2026_12_24_1300', date: '2026-12-24', startTime: '13:00', endTime: '15:00',
+                        disciplineId: 'd1', teacherId: 't2', editorId: 'e1', studioId: 's1', topic: '', prompterDocs: [],
+                        approvals: {
+                            teacher: { status: 'confirmed', reason: '', updatedAt: '2026-12-18T10:20:00' },
+                            editor: { status: 'pending', reason: '', updatedAt: null },
+                            studio: { status: 'pending', reason: '', updatedAt: null }
+                        }
+                    },
+                    {
+                        id: 'b_2026_12_28_1000', date: '2026-12-28', startTime: '10:00', endTime: '12:00',
+                        disciplineId: 'd7', teacherId: 't9', editorId: 'e1', studioId: 's1', topic: '', prompterDocs: [],
+                        approvals: {
+                            teacher: { status: 'confirmed', reason: '', updatedAt: '2026-12-18T10:25:00' },
+                            editor: { status: 'pending', reason: '', updatedAt: null },
+                            studio: { status: 'pending', reason: '', updatedAt: null }
+                        }
+                    }
+                ]
+            };
+        }
+
+        // Инициализация Firebase, только если пользователь заполнил apiKey + projectId
+        let fbDb = null;
+        let fbAuth = null;
+        let fbProvider = null;
+        const isFirebaseConfigured = Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
+        if (isFirebaseConfigured) {
+            try {
+                const fbApp = initializeApp(FIREBASE_CONFIG);
+                fbDb = getFirestore(fbApp);
+                fbAuth = getAuth(fbApp);
+                fbProvider = new GoogleAuthProvider();
+            } catch (err) {
+                console.error('Ошибка инициализации Firebase:', err);
+            }
+        }
+
+        const app = {
+            data: null,
+            shareLinksMap: {},
+            unsubscribes: [],
+            pendingDeleteBookingId: null,
+            pendingDeleteTimer: null,
+            authUser: null,
+            cloudDirectoriesExist: null,
+            pendingRemoteBookings: null,
+            pendingRemoteFree: null,
+            state: {
+                accessRole: 'admin',
+                activeTeacherId: '',
+                lockedTeacherFromUrl: false,
+                isPreviewingRole: false,
+                selectedDate: '2026-12-22',
+                weekStart: '2026-12-21',
+                viewMode: 'calendar',
+                directoryTab: 'disciplines',
+                isRescheduleMode: false,
+                cloudConnected: Boolean(fbDb),
+                gasWebhookUrl: '',
+                openInlinePrompterForms: {}
+            },
+
+            init() {
+                this.loadLocalData();
+                this.loadGasWebhook();
+                this.parseUrlAccessParams();
+                this.populateFilterDropdowns();
+                this.renderAll();
+
+                if (fbDb) {
+                    this.subscribeToFirestore();
+                }
+
+                if (fbAuth) {
+                    onAuthStateChanged(fbAuth, (user) => {
+                        this.authUser = user;
+                        if (user && user.email) {
+                            this.applyRoleFromEmail(user.email);
+                        }
+                        this.renderAll();
+                    });
+                }
+
+                if (this.state.accessRole === 'teacher' && !this.state.activeTeacherId) {
+                    this.openTeacherIdentityModal();
+                }
+
+                window.addEventListener('storage', (e) => {
+                    if (e.key === STORAGE_KEY && e.newValue && !this.state.cloudConnected) {
+                        try {
+                            this.data = this.normalizeData(JSON.parse(e.newValue));
+                            this.populateFilterDropdowns();
+                            this.renderAll();
+                        } catch {}
+                    }
+                });
+            },
+
+            applyRoleFromEmail(rawEmail) {
+                const email = String(rawEmail || '').trim().toLowerCase();
+                if (!email) return;
+                if (ADMIN_EMAILS.map(e => e.toLowerCase()).includes(email)) {
+                    this.state.accessRole = 'admin';
+                    return;
+                }
+                const matchedTeacher = this.data.teachers.find(t => (t.email || '').trim().toLowerCase() === email);
+                if (matchedTeacher) {
+                    this.state.accessRole = 'teacher';
+                    this.state.activeTeacherId = matchedTeacher.id;
+                    this.state.lockedTeacherFromUrl = true;
+                    return;
+                }
+                const matchedEditor = this.data.editors.find(e => (e.email || '').trim().toLowerCase() === email);
+                if (matchedEditor) {
+                    this.state.accessRole = 'editor';
+                    return;
+                }
+                const matchedStudio = this.data.studios.find(s => (s.email || '').trim().toLowerCase() === email);
+                if (matchedStudio) {
+                    this.state.accessRole = 'studio';
+                }
+            },
+
+            async toggleGoogleAuth() {
+                if (!fbAuth) return;
+                try {
+                    if (this.authUser) {
+                        await signOut(fbAuth);
+                        this.showToast('Вы вышли из аккаунта Google', 'info');
+                    } else {
+                        const res = await signInWithPopup(fbAuth, fbProvider);
+                        if (res.user) {
+                            this.applyRoleFromEmail(res.user.email);
+                            this.showToast(`Вход выполнен: ${res.user.email}`, 'success');
+                        }
+                    }
+                } catch (err) {
+                    console.warn('Google Auth error:', err);
+                    this.showToast('Не удалось войти через Google (проверьте Authorized domains в Firebase)', 'error');
+                }
+            },
+
+            normalizeData(raw) {
+                const seed = getInitialSeedData();
+                const d = raw && typeof raw === 'object' ? raw : seed;
+                d.teachers = Array.isArray(d.teachers) && d.teachers.length ? d.teachers : seed.teachers;
+                d.teachers.forEach(t => { if (typeof t.email !== 'string') t.email = ''; });
+                d.disciplines = Array.isArray(d.disciplines) && d.disciplines.length ? d.disciplines : seed.disciplines;
+                d.disciplines.forEach((disc, idx) => {
+                    if (!Array.isArray(disc.teacherIds)) disc.teacherIds = disc.teacherId ? [disc.teacherId] : [];
+                    if (typeof disc.colorIdx !== 'number') disc.colorIdx = idx % DISCIPLINE_COLORS.length;
+                });
+                d.editors = Array.isArray(d.editors) && d.editors.length ? d.editors : seed.editors;
+                d.editors.forEach(e => { if (typeof e.email !== 'string') e.email = ''; });
+                d.studios = Array.isArray(d.studios) && d.studios.length ? d.studios : seed.studios;
+                d.studios.forEach(s => { if (typeof s.email !== 'string') s.email = ''; });
+                d.freeSlots = Array.isArray(d.freeSlots) ? d.freeSlots : [];
+                d.bookings = Array.isArray(d.bookings) ? d.bookings : seed.bookings;
+                d.bookings.forEach(b => {
+                    if (!Array.isArray(b.prompterDocs)) b.prompterDocs = [];
+                    if (!b.approvals) {
+                        b.approvals = {
+                            teacher: { status: 'confirmed', reason: '', updatedAt: null },
+                            editor: { status: 'pending', reason: '', updatedAt: null },
+                            studio: { status: 'pending', reason: '', updatedAt: null }
+                        };
+                    }
+                });
+                return d;
+            },
+
+            loadLocalData() {
+                try {
+                    const saved = localStorage.getItem(STORAGE_KEY);
+                    this.data = saved ? this.normalizeData(JSON.parse(saved)) : getInitialSeedData();
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+                } catch {
+                    this.data = getInitialSeedData();
+                }
+            },
+
+            persistLocalSnapshot() {
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data)); } catch {}
+            },
+
+            loadGasWebhook() {
+                try {
+                    const saved = localStorage.getItem(GAS_WEBHOOK_KEY) || '';
+                    this.state.gasWebhookUrl = saved.trim() || DEFAULT_GAS_WEBHOOK_URL.trim();
+                } catch {
+                    this.state.gasWebhookUrl = DEFAULT_GAS_WEBHOOK_URL.trim();
+                }
+            },
+
+            saveGasWebhookUrl() {
+                const input = document.getElementById('gasWebhookInput');
+                const val = (input?.value || '').trim();
+                if (val && !/^https:\/\/script\.google\.com\//i.test(val)) {
+                    this.showToast('URL должен начинаться с https://script.google.com/', 'error');
+                    return;
+                }
+                this.state.gasWebhookUrl = val;
+                try { localStorage.setItem(GAS_WEBHOOK_KEY, val); } catch {}
+                this.renderShareLinksContent();
+                this.showToast(val ? 'Адрес Google Apps Script сохранён' : 'Отправка писем отключена', 'success');
+            },
+
+            // === ПОДКЛЮЧЕНИЕ К FIRESTORE В РЕАЛЬНОМ ВРЕМЕНИ (БЕЗ ПЕРЕЗАПИСИ ВСЕЙ БАЗЫ) ===
+            subscribeToFirestore() {
+                this.unsubscribes.forEach(u => u());
+                this.unsubscribes = [];
+
+                const unsubDirs = onSnapshot(doc(fbDb, 'meta', 'directories'), (snap) => {
+                    if (snap.exists()) {
+                        this.cloudDirectoriesExist = true;
+                        const remote = snap.data();
+                        this.data = this.normalizeData({
+                            ...this.data,
+                            teachers: remote.teachers,
+                            disciplines: remote.disciplines,
+                            editors: remote.editors,
+                            studios: remote.studios,
+                            bookings: this.pendingRemoteBookings !== null ? this.pendingRemoteBookings : this.data.bookings,
+                            freeSlots: this.pendingRemoteFree !== null ? this.pendingRemoteFree : this.data.freeSlots
+                        });
+                        this.pendingRemoteBookings = null;
+                        this.pendingRemoteFree = null;
+                        this.persistLocalSnapshot();
+                        this.populateFilterDropdowns();
+                        this.renderAll();
+                    } else {
+                        this.cloudDirectoriesExist = false;
+                        if (this.pendingRemoteBookings && this.pendingRemoteBookings.length > 0) {
+                            this.data.bookings = this.pendingRemoteBookings;
+                            this.data = this.normalizeData(this.data);
+                            this.persistLocalSnapshot();
+                            this.renderAll();
+                        }
+                        if (this.pendingRemoteFree && this.pendingRemoteFree.length > 0) {
+                            this.data.freeSlots = this.pendingRemoteFree;
+                            this.persistLocalSnapshot();
+                            this.renderAll();
+                        }
+                        this.pendingRemoteBookings = null;
+                        this.pendingRemoteFree = null;
+                    }
+                }, (err) => {
+                    console.warn('Firestore directories listener error:', err);
+                    this.showToast('Нет доступа к Firestore (проверьте правила безопасности)', 'error');
+                });
+
+                const unsubBookings = onSnapshot(collection(fbDb, 'bookings'), (snap) => {
+                    const docs = snap.docs.map(d => d.data());
+                    if (this.cloudDirectoriesExist === null && docs.length === 0) {
+                        this.pendingRemoteBookings = docs;
+                        return;
+                    }
+                    if (this.cloudDirectoriesExist === false && docs.length === 0) {
+                        return;
+                    }
+                    this.pendingRemoteBookings = null;
+                    this.data.bookings = docs;
+                    this.data = this.normalizeData(this.data);
+                    this.persistLocalSnapshot();
+                    this.renderAll();
+                }, (err) => console.warn('Firestore bookings error:', err));
+
+                const unsubFree = onSnapshot(collection(fbDb, 'freeSlots'), (snap) => {
+                    const docs = snap.docs.map(d => d.data());
+                    if (this.cloudDirectoriesExist === null && docs.length === 0) {
+                        this.pendingRemoteFree = docs;
+                        return;
+                    }
+                    if (this.cloudDirectoriesExist === false && docs.length === 0) {
+                        return;
+                    }
+                    this.pendingRemoteFree = null;
+                    this.data.freeSlots = docs;
+                    this.persistLocalSnapshot();
+                    this.renderAll();
+                }, (err) => console.warn('Firestore freeSlots error:', err));
+
+                this.unsubscribes.push(unsubDirs, unsubBookings, unsubFree);
+            },
+
+            async saveDirectoriesToCloud() {
+                this.persistLocalSnapshot();
+                if (!fbDb) return;
+                try {
+                    await setDoc(doc(fbDb, 'meta', 'directories'), {
+                        teachers: this.data.teachers,
+                        disciplines: this.data.disciplines,
+                        editors: this.data.editors,
+                        studios: this.data.studios,
+                        updatedAt: new Date().toISOString()
+                    });
+                } catch (err) {
+                    console.warn('Ошибка записи справочников:', err);
+                    this.showToast('Не удалось сохранить справочники в Firestore', 'error');
+                }
+            },
+
+            async saveBookingDoc(booking) {
+                this.persistLocalSnapshot();
+                if (!fbDb) return;
+                try {
+                    await setDoc(doc(fbDb, 'bookings', booking.id), {
+                        ...booking,
+                        updatedAt: new Date().toISOString()
+                    });
+                } catch (err) {
+                    console.warn('Ошибка записи съёмки:', err);
+                    this.showToast('Ошибка сохранения в Firebase', 'error');
+                }
+            },
+
+            async deleteBookingDoc(bookingId) {
+                this.persistLocalSnapshot();
+                if (!fbDb) return;
+                try {
+                    await deleteDoc(doc(fbDb, 'bookings', bookingId));
+                } catch (err) {
+                    console.warn('Ошибка удаления съёмки:', err);
+                }
+            },
+
+            async saveFreeSlotDoc(slot) {
+                this.persistLocalSnapshot();
+                if (!fbDb) return;
+                try {
+                    await setDoc(doc(fbDb, 'freeSlots', slot.id), {
+                        ...slot,
+                        updatedAt: new Date().toISOString()
+                    });
+                } catch (err) {
+                    console.warn('Ошибка записи окна площадки:', err);
+                }
+            },
+
+            async deleteFreeSlotDoc(slotId) {
+                this.persistLocalSnapshot();
+                if (!fbDb) return;
+                try {
+                    await deleteDoc(doc(fbDb, 'freeSlots', slotId));
+                } catch (err) {
+                    console.warn('Ошибка удаления окна площадки:', err);
+                }
+            },
+
+            async uploadLocalDataToFirestore() {
+                if (!fbDb) {
+                    this.showToast('Сначала заполните FIREBASE_CONFIG внутри HTML-файла', 'error');
+                    return;
+                }
+                try {
+                    const batch = writeBatch(fbDb);
+                    batch.set(doc(fbDb, 'meta', 'directories'), {
+                        teachers: this.data.teachers,
+                        disciplines: this.data.disciplines,
+                        editors: this.data.editors,
+                        studios: this.data.studios,
+                        updatedAt: new Date().toISOString()
+                    });
+                    const nowIso = new Date().toISOString();
+                    this.data.bookings.forEach(b => {
+                        batch.set(doc(fbDb, 'bookings', b.id), { ...b, updatedAt: nowIso });
+                    });
+                    this.data.freeSlots.forEach(fs => {
+                        batch.set(doc(fbDb, 'freeSlots', fs.id), { ...fs, updatedAt: nowIso });
+                    });
+                    await batch.commit();
+                    this.showToast('Все справочники и съёмки выгружены в Firestore!', 'success');
+                } catch (err) {
+                    console.error(err);
+                    this.showToast('Ошибка выгрузки (проверьте правила firestore.rules)', 'error');
+                }
+            },
+
+            // === ОТПРАВКА ПИСЕМ ЧЕРЕЗ GOOGLE APPS SCRIPT ===
+            getBaseSiteUrl() {
+                const input = document.getElementById('shareBaseUrlInput');
+                if (input?.value?.trim()) return input.value.trim().split('?')[0];
+                return window.location.origin !== 'null'
+                    ? (window.location.origin + window.location.pathname)
+                    : window.location.href.split('?')[0];
+            },
+
+            async sendEmailNotification(eventType, booking, extra = {}) {
+                const url = this.state.gasWebhookUrl;
+                if (!url) return;
+
+                const disc = this.getDisciplineById(booking.disciplineId);
+                const teacher = this.getTeacherById(booking.teacherId);
+                const editor = this.getEditorById(booking.editorId);
+                const studio = this.getStudioById(booking.studioId);
+                const base = this.getBaseSiteUrl();
+
+                // Кому отправляем письмо
+                const recipients = [];
+                if (eventType === 'created' || eventType === 'rescheduled') {
+                    // Если назначил организатор — уведомляем всех 3 сторон; если сам преподаватель — монтажёра и площадку
+                    if (this.isAdmin() && teacher?.email) recipients.push(teacher.email);
+                    if (editor?.email) recipients.push(editor.email);
+                    if (studio?.email) recipients.push(studio.email);
+                } else if (eventType === 'approved' || eventType === 'rejected' || eventType === 'all_confirmed') {
+                    if (teacher?.email) recipients.push(teacher.email);
+                    if (editor?.email) recipients.push(editor.email);
+                    if (studio?.email) recipients.push(studio.email);
+                    ADMIN_EMAILS.forEach(a => recipients.push(a));
+                }
+
+                const uniqueTo = [...new Set(recipients.map(e => String(e || '').trim()).filter(Boolean))];
+                if (!uniqueTo.length) return;
+
+                const payload = {
+                    eventType,
+                    to: uniqueTo,
+                    date: this.formatFullRussianDate(booking.date),
+                    time: `${booking.startTime}–${booking.endTime}`,
+                    discipline: disc?.name || 'Дисциплина',
+                    topic: booking.topic || '',
+                    teacherName: teacher?.name || 'Не указан',
+                    editorName: editor?.name || 'Монтажёр',
+                    studioName: studio?.name || 'Площадка',
+                    prompterDocs: booking.prompterDocs || [],
+                    reason: extra.reason || '',
+                    actorLabel: extra.actorLabel || '',
+                    links: {
+                        admin: `${base}?role=admin`,
+                        teacher: teacher ? `${base}?role=teacher&teacherId=${teacher.id}` : `${base}?role=teacher`,
+                        editor: `${base}?role=editor`,
+                        studio: `${base}?role=studio`
+                    }
+                };
+
+                try {
+                    await fetch(url, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify(payload)
+                    });
+                } catch (err) {
+                    console.warn('Не удалось отправить уведомление в Apps Script:', err);
+                }
+            },
+
+            async sendTestEmail() {
+                if (!this.state.gasWebhookUrl) {
+                    this.showToast('Сначала вставьте и сохраните URL Google Apps Script', 'error');
+                    return;
+                }
+                const target = ADMIN_EMAILS[0];
+                try {
+                    await fetch(this.state.gasWebhookUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({
+                            eventType: 'test',
+                            to: [target],
+                            date: this.formatFullRussianDate(this.state.selectedDate),
+                            time: '10:00–12:00',
+                            discipline: 'Тестовое письмо ВидеоСтудия',
+                            teacherName: 'Проверка подключения',
+                            editorName: this.data.editors[0]?.name || '',
+                            studioName: this.data.studios[0]?.name || '',
+                            links: { admin: this.getBaseSiteUrl() }
+                        })
+                    });
+                    this.showToast(`Тестовый запрос отправлен на ${target}`, 'success');
+                } catch {
+                    this.showToast('Не удалось отправить тестовый запрос', 'error');
+                }
+            },
+
+            parseUrlAccessParams() {
+                const params = new URLSearchParams(window.location.search);
+                const roleParam = (params.get('role') || '').toLowerCase();
+                const teacherParam = params.get('teacherId') || params.get('teacher') || '';
+                this.state.accessRole = ['teacher', 'editor', 'studio', 'admin'].includes(roleParam) ? roleParam : 'admin';
+
+                if (this.state.accessRole === 'teacher') {
+                    if (teacherParam && this.getTeacherById(teacherParam)) {
+                        this.state.activeTeacherId = teacherParam;
+                        this.state.lockedTeacherFromUrl = true;
+                    } else {
+                        this.state.lockedTeacherFromUrl = false;
+                        try {
+                            const savedTid = sessionStorage.getItem(TEACHER_SESSION_KEY) || localStorage.getItem(TEACHER_SESSION_KEY);
+                            if (savedTid && this.getTeacherById(savedTid)) this.state.activeTeacherId = savedTid;
+                        } catch {}
+                    }
+                }
+            },
+
+            isAdmin() { return this.state.accessRole === 'admin'; },
+            isTeacherRole() { return this.state.accessRole === 'teacher'; },
+            isEditorRole() { return this.state.accessRole === 'editor'; },
+            isStudioRole() { return this.state.accessRole === 'studio'; },
+            canCreateBookings() { return this.isAdmin() || (this.isTeacherRole() && Boolean(this.state.activeTeacherId)); },
+            canManageFreeSlots() { return this.isAdmin() || this.isStudioRole(); },
+            canManageDirectories() { return this.isAdmin(); },
+            canEditBooking(b) {
+                if (!b) return false;
+                if (this.isAdmin()) return true;
+                return this.isTeacherRole() && Boolean(this.state.activeTeacherId) && b.teacherId === this.state.activeTeacherId;
+            },
+            canApproveForRole(b, roleKey) {
+                if (!b) return false;
+                if (this.isAdmin()) return true;
+                if (roleKey === 'teacher' && this.isTeacherRole()) return Boolean(this.state.activeTeacherId) && b.teacherId === this.state.activeTeacherId;
+                if (roleKey === 'editor' && this.isEditorRole()) return true;
+                if (roleKey === 'studio' && this.isStudioRole()) return true;
+                return false;
+            },
+
+            async resetDemoData() {
+                if (!this.canManageDirectories()) return;
+                this.data = getInitialSeedData();
+                await this.saveDirectoriesToCloud();
+                if (fbDb) {
+                    await this.uploadLocalDataToFirestore();
+                }
+                this.state.selectedDate = '2026-12-22';
+                this.state.weekStart = getMondayOfDate('2026-12-22');
+                this.populateFilterDropdowns();
+                this.renderDirectoryTabContent();
+                this.renderAll();
+                this.showToast('Исходный график съёмок восстановлен', 'info');
+            },
+
+            getDisciplineById(id) { return this.data.disciplines.find(d => d.id === id) || null; },
+            getTeacherById(id) { return this.data.teachers.find(t => t.id === id) || null; },
+            getEditorById(id) { return this.data.editors.find(e => e.id === id) || null; },
+            getStudioById(id) { return this.data.studios.find(s => s.id === id) || null; },
+            getDisciplineColor(disc) {
+                const idx = disc && typeof disc.colorIdx === 'number' ? disc.colorIdx : 0;
+                return DISCIPLINE_COLORS[idx % DISCIPLINE_COLORS.length];
+            },
+            getDisciplinesForTeacher(tid) {
+                return this.data.disciplines.filter(d => Array.isArray(d.teacherIds) && d.teacherIds.includes(tid));
+            },
+            getOverallBookingStatus(b) {
+                const a = b.approvals || {};
+                const statuses = [a.teacher?.status || 'pending', a.editor?.status || 'pending', a.studio?.status || 'pending'];
+                if (statuses.includes('rejected')) return 'rejected';
+                if (statuses.every(s => s === 'confirmed')) return 'confirmed';
+                return 'pending';
+            },
+            getConfirmedCount(b) {
+                const a = b.approvals || {};
+                return ['teacher', 'editor', 'studio'].filter(k => a[k]?.status === 'confirmed').length;
+            },
+            formatFullRussianDate(iso) {
+                const dt = parseISODate(iso);
+                return `${WEEKDAYS_FULL[dt.getDay()]}, ${dt.getDate()} ${MONTHS_GENITIVE[dt.getMonth()]} ${dt.getFullYear()}`;
+            },
+            formatShortDate(iso) {
+                const dt = parseISODate(iso);
+                return `${dt.getDate()} ${MONTHS_GENITIVE[dt.getMonth()]}`;
+            },
+            formatWeekRangeLabel(mondayIso) {
+                const s = parseISODate(mondayIso);
+                const e = parseISODate(addDays(mondayIso, 6));
+                if (s.getFullYear() === e.getFullYear()) {
+                    if (s.getMonth() === e.getMonth()) return `${s.getDate()} — ${e.getDate()} ${MONTHS_GENITIVE[e.getMonth()]} ${e.getFullYear()}`;
+                    return `${s.getDate()} ${MONTHS_SHORT[s.getMonth()]} — ${e.getDate()} ${MONTHS_SHORT[e.getMonth()]} ${e.getFullYear()}`;
+                }
+                return `${s.getDate()} ${MONTHS_SHORT[s.getMonth()]} ${s.getFullYear()} — ${e.getDate()} ${MONTHS_SHORT[e.getMonth()]} ${e.getFullYear()}`;
+            },
+
+            updateRoleUIControls() {
+                const toggleFlex = (id, show, desktopOnly = false) => {
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    el.classList.remove('hidden', 'inline-flex', 'xl:inline-flex');
+                    if (show) {
+                        el.classList.add(desktopOnly ? 'hidden' : 'inline-flex');
+                        if (desktopOnly) el.classList.add('xl:inline-flex');
+                    } else {
+                        el.classList.add('hidden');
+                    }
+                };
+
+                const cloudBadge = document.getElementById('cloudStatusBadge');
+                if (cloudBadge) {
+                    if (this.state.cloudConnected) {
+                        cloudBadge.textContent = 'Firebase онлайн';
+                        cloudBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+                    } else {
+                        cloudBadge.textContent = 'Локальный режим';
+                        cloudBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200';
+                    }
+                }
+
+                const subtitleEl = document.getElementById('headerParticipantsSubtitle');
+                if (subtitleEl) {
+                    const ed = this.data.editors[0]?.name || 'Кирилл Рекец';
+                    const st = this.data.studios[0]?.name || 'Илья Даудов';
+                    subtitleEl.textContent = `Преподаватели • Монтажёр: ${ed} • Площадка: ${st}`;
+                }
+
+                // Показываем кнопку Google Auth только если Firebase подключён
+                toggleFlex('btnGoogleAuth', Boolean(fbAuth), false);
+                const authLabel = document.getElementById('btnGoogleAuthLabel');
+                if (authLabel) {
+                    authLabel.textContent = this.authUser ? (this.authUser.displayName || 'Выйти') : 'Войти через Google';
+                }
+
+                toggleFlex('btnShareLinks', this.isAdmin(), true);
+                toggleFlex('btnDirectories', this.canManageDirectories(), true);
+                toggleFlex('btnHeaderFreeSlot', this.canManageFreeSlots(), true);
+                toggleFlex('btnHeaderBooking', this.canCreateBookings() || this.isTeacherRole(), true);
+
+                toggleFlex('btnMobileShare', this.isAdmin(), false);
+                toggleFlex('btnMobileDirs', this.canManageDirectories(), false);
+                toggleFlex('btnMobileFreeSlot', this.canManageFreeSlots(), false);
+                toggleFlex('btnMobileBooking', this.canCreateBookings() || this.isTeacherRole(), false);
+
+                toggleFlex('btnDayFreeSlot', this.canManageFreeSlots(), false);
+                toggleFlex('btnDayBooking', this.canCreateBookings() || this.isTeacherRole(), false);
+
+                const badgeEl = document.getElementById('roleIdentityBadge');
+                if (badgeEl) {
+                    if (this.isAdmin()) {
+                        badgeEl.className = 'flex items-center gap-2 bg-indigo-50 px-3.5 py-1.5 rounded-xl border border-indigo-200 text-xs sm:text-sm font-bold text-indigo-900 w-full sm:w-auto';
+                        badgeEl.innerHTML = `<i class="fa-solid fa-user-shield text-indigo-600"></i><span>Кабинет организатора</span>`;
+                    } else if (this.isTeacherRole()) {
+                        const teacher = this.getTeacherById(this.state.activeTeacherId);
+                        const switchBtn = !this.state.lockedTeacherFromUrl
+                            ? `<button onclick="app.openTeacherIdentityModal()" class="ml-1 text-[11px] font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-lg border border-indigo-200">Сменить</button>` : '';
+                        badgeEl.className = 'flex items-center gap-2 bg-indigo-50 px-3.5 py-1.5 rounded-xl border border-indigo-200 text-xs sm:text-sm font-semibold text-indigo-950 w-full sm:w-auto justify-between sm:justify-start';
+                        badgeEl.innerHTML = `<span class="flex items-center gap-2 truncate"><i class="fa-solid fa-chalkboard-user text-indigo-600"></i><span class="truncate">${escapeHtml(teacher ? teacher.name : 'Выберите ФИО')}</span></span>${switchBtn}`;
+                    } else if (this.isEditorRole()) {
+                        badgeEl.className = 'flex items-center gap-2 bg-violet-50 px-3.5 py-1.5 rounded-xl border border-violet-200 text-xs sm:text-sm font-bold text-violet-900 w-full sm:w-auto';
+                        badgeEl.innerHTML = `<i class="fa-solid fa-film text-violet-600"></i><span>Монтажёр: ${escapeHtml(this.data.editors[0]?.name || 'Кирилл Рекец')}</span>`;
+                    } else {
+                        badgeEl.className = 'flex items-center gap-2 bg-emerald-50 px-3.5 py-1.5 rounded-xl border border-emerald-200 text-xs sm:text-sm font-bold text-emerald-900 w-full sm:w-auto';
+                        badgeEl.innerHTML = `<i class="fa-solid fa-video text-emerald-600"></i><span>Площадка: ${escapeHtml(this.data.studios[0]?.name || 'Илья Даудов')}</span>`;
+                    }
+                }
+
+                const previewBar = document.getElementById('previewReturnBar');
+                if (previewBar) {
+                    previewBar.classList.toggle('hidden', !this.state.isPreviewingRole);
+                    previewBar.classList.toggle('flex', this.state.isPreviewingRole);
+                }
+            },
+
+            populateFilterDropdowns() {
+                const discSelect = document.getElementById('filterDiscipline');
+                const teacherSelect = document.getElementById('filterTeacher');
+                const studioSelect = document.getElementById('filterStudio');
+                if (!discSelect || !teacherSelect || !studioSelect) return;
+
+                const curD = discSelect.value || 'all', curT = teacherSelect.value || 'all', curS = studioSelect.value || 'all';
+                discSelect.innerHTML = `<option value="all">Все дисциплины</option>` + this.data.disciplines.map(d => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`).join('');
+                teacherSelect.innerHTML = `<option value="all">Все преподаватели</option>` + this.data.teachers.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+                studioSelect.innerHTML = `<option value="all">Все площадки</option>` + this.data.studios.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+
+                if ([...discSelect.options].some(o => o.value === curD)) discSelect.value = curD;
+                if ([...teacherSelect.options].some(o => o.value === curT)) teacherSelect.value = curT;
+                if ([...studioSelect.options].some(o => o.value === curS)) studioSelect.value = curS;
+            },
+
+            updateFilters() { this.renderCalendar(); this.renderListView(); this.renderDayPanel(); },
+
+            getFilteredBookings(list) {
+                const statusVal = document.getElementById('filterStatus')?.value || 'all';
+                const discVal = document.getElementById('filterDiscipline')?.value || 'all';
+                const teacherVal = document.getElementById('filterTeacher')?.value || 'all';
+                const studioVal = document.getElementById('filterStudio')?.value || 'all';
+                if (statusVal === 'free') return [];
+                return list.filter(b => {
+                    if (statusVal !== 'all' && this.getOverallBookingStatus(b) !== statusVal) return false;
+                    if (discVal !== 'all' && b.disciplineId !== discVal) return false;
+                    if (teacherVal !== 'all' && b.teacherId !== teacherVal) return false;
+                    if (studioVal !== 'all' && b.studioId !== studioVal) return false;
+                    return true;
+                }).sort((a, b) => a.startTime.localeCompare(b.startTime));
+            },
+            getFilteredFreeSlots(list) {
+                const statusVal = document.getElementById('filterStatus')?.value || 'all';
+                const studioVal = document.getElementById('filterStudio')?.value || 'all';
+                if (statusVal !== 'all' && statusVal !== 'free') return [];
+                return list.filter(fs => studioVal === 'all' || fs.studioId === studioVal).sort((a, b) => a.startTime.localeCompare(b.startTime));
+            },
+
+            changeWeek(delta) {
+                this.state.weekStart = addDays(this.state.weekStart, delta * 7);
+                this.state.selectedDate = this.state.weekStart;
+                this.renderAll();
+            },
+            jumpToDate(iso) {
+                if (!iso) return;
+                this.state.selectedDate = iso;
+                this.state.weekStart = getMondayOfDate(iso);
+                this.renderAll();
+            },
+            selectDate(iso) {
+                this.state.selectedDate = iso;
+                this.state.weekStart = getMondayOfDate(iso);
+                this.renderAll();
+            },
+            setViewMode(mode) {
+                this.state.viewMode = mode;
+                const calWrap = document.getElementById('calendarViewWrapper');
+                const listWrap = document.getElementById('listViewWrapper');
+                const btnCal = document.getElementById('btnViewCalendar');
+                const btnList = document.getElementById('btnViewList');
+                const act = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-white text-indigo-600 shadow-sm';
+                const idle = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+                calWrap.classList.toggle('hidden', mode === 'list');
+                listWrap.classList.toggle('hidden', mode !== 'list');
+                btnCal.className = mode === 'list' ? idle : act;
+                btnList.className = mode === 'list' ? act : idle;
+            },
+
+            renderAll() {
+                this.updateRoleUIControls();
+                document.getElementById('currentWeekLabel').textContent = this.formatWeekRangeLabel(this.state.weekStart);
+                document.getElementById('weekDatePicker').value = this.state.selectedDate;
+                const btnW1 = document.getElementById('btnWeekDec21'), btnW2 = document.getElementById('btnWeekDec28');
+                if (btnW1 && btnW2) {
+                    const act = 'text-xs font-bold text-white bg-indigo-600 shadow-sm px-3 py-1.5 rounded-lg transition';
+                    const idle = 'text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition';
+                    btnW1.className = this.state.weekStart === '2026-12-21' ? act : idle;
+                    btnW2.className = this.state.weekStart === '2026-12-28' ? act : idle;
+                }
+                this.renderKPIs();
+                this.renderRoleBanner();
+                this.renderCalendar();
+                this.renderListView();
+                this.renderDayPanel();
+            },
+
+            renderKPIs() {
+                const weekEnd = addDays(this.state.weekStart, 6);
+                const weekBookings = this.data.bookings.filter(b => b.date >= this.state.weekStart && b.date <= weekEnd);
+                const weekFree = this.data.freeSlots.filter(f => f.date >= this.state.weekStart && f.date <= weekEnd);
+                let confirmed = 0, pending = 0, rejected = 0;
+                weekBookings.forEach(b => {
+                    const st = this.getOverallBookingStatus(b);
+                    if (st === 'confirmed') confirmed++; else if (st === 'rejected') rejected++; else pending++;
+                });
+                document.getElementById('kpiContainer').innerHTML = `
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+                        <div><p class="text-xs font-medium text-slate-500">Съёмок на неделе</p><p class="text-2xl font-extrabold text-slate-900 mt-0.5 tabular-nums">${weekBookings.length}</p><p class="text-[11px] text-emerald-700 font-medium mt-0.5">Свободных окон: ${weekFree.length}</p></div>
+                        <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg"><i class="fa-solid fa-calendar-days"></i></div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+                        <div><p class="text-xs font-medium text-slate-500">Утверждено (3 из 3)</p><p class="text-2xl font-extrabold text-emerald-600 mt-0.5 tabular-nums">${confirmed}</p><p class="text-[11px] text-slate-400 mt-0.5">Готовы к записи</p></div>
+                        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg"><i class="fa-solid fa-circle-check"></i></div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+                        <div><p class="text-xs font-medium text-slate-500">Ждут согласования</p><p class="text-2xl font-extrabold text-amber-500 mt-0.5 tabular-nums">${pending}</p><p class="text-[11px] text-slate-400 mt-0.5">Нужен ответ сторон</p></div>
+                        <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center text-lg"><i class="fa-solid fa-hourglass-half"></i></div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+                        <div><p class="text-xs font-medium text-slate-500">Отказ / Занято</p><p class="text-2xl font-extrabold text-red-600 mt-0.5 tabular-nums">${rejected}</p><p class="text-[11px] text-red-500 font-medium mt-0.5">Требуют переноса</p></div>
+                        <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center text-lg"><i class="fa-solid fa-calendar-xmark"></i></div>
+                    </div>
+                `;
+            },
+
+            renderRoleBanner() {
+                const el = document.getElementById('roleBanner');
+                if (!el) return;
+                if (this.isAdmin()) {
+                    el.className = 'rounded-2xl p-3.5 border border-indigo-200 bg-indigo-50/70 text-indigo-950 text-xs sm:text-sm flex items-start gap-3 shadow-sm';
+                    el.innerHTML = `<i class="fa-solid fa-sliders text-indigo-600 text-base mt-0.5"></i><div><p class="font-bold">Кабинет организатора</p><p class="text-xs text-indigo-900/80 mt-0.5 leading-relaxed">В <b>«Справочниках»</b> укажите email участников, а в <b>«Ссылках и настройках»</b> скопируйте персональные ссылки и подключите автописьма Google Apps Script.</p></div>`;
+                } else if (this.isTeacherRole()) {
+                    const t = this.getTeacherById(this.state.activeTeacherId);
+                    el.className = 'rounded-2xl p-3.5 border border-indigo-200 bg-indigo-50/70 text-indigo-950 text-xs sm:text-sm flex items-start gap-3 shadow-sm';
+                    el.innerHTML = `<i class="fa-solid fa-chalkboard-user text-indigo-600 text-base mt-0.5"></i><div><p class="font-bold">Преподаватель: ${escapeHtml(t ? t.name : 'не выбрано ФИО')}</p><p class="text-xs text-indigo-900/80 mt-0.5 leading-relaxed">Выбирайте удобное время и добавляйте Google Docs с суфлёрами. Слоты коллег отображаются как занятые.</p></div>`;
+                } else if (this.isEditorRole()) {
+                    el.className = 'rounded-2xl p-3.5 border border-violet-200 bg-violet-50/80 text-violet-950 text-xs sm:text-sm flex items-start gap-3 shadow-sm';
+                    el.innerHTML = `<i class="fa-solid fa-film text-violet-600 text-base mt-0.5"></i><div><p class="font-bold">Кабинет монтажёра</p><p class="text-xs text-violet-900/80 mt-0.5 leading-relaxed">Нажимайте <b>«Подтвердить»</b> или <b>«Отказать»</b> в строке монтажёра для каждой назначенной съёмки.</p></div>`;
+                } else {
+                    el.className = 'rounded-2xl p-3.5 border border-emerald-200 bg-emerald-50/80 text-emerald-950 text-xs sm:text-sm flex items-start gap-3 shadow-sm';
+                    el.innerHTML = `<i class="fa-solid fa-video text-emerald-600 text-base mt-0.5"></i><div><p class="font-bold">Кабинет съёмочной площадки</p><p class="text-xs text-emerald-900/80 mt-0.5 leading-relaxed">Отмечайте свободные часы кнопкой <b>«+ Свободно»</b> и подтверждайте либо отклоняйте заявки за площадку.</p></div>`;
+                }
+            },
+
+            renderCalendar() {
+                const mobileStrip = document.getElementById('mobileWeekStrip');
+                const weekGrid = document.getElementById('weekGrid');
+                if (!mobileStrip || !weekGrid) return;
+                let stripHtml = '', gridHtml = '';
+
+                for (let i = 0; i < 7; i++) {
+                    const dateIso = addDays(this.state.weekStart, i);
+                    const dt = parseISODate(dateIso);
+                    const isSelected = dateIso === this.state.selectedDate;
+                    const isWeekend = i >= 5;
+                    const dayBookings = this.getFilteredBookings(this.data.bookings.filter(b => b.date === dateIso));
+                    const dayFree = this.getFilteredFreeSlots(this.data.freeSlots.filter(f => f.date === dateIso));
+                    const hasRejected = dayBookings.some(b => this.getOverallBookingStatus(b) === 'rejected');
+
+                    stripHtml += `
+                        <button onclick="app.selectDate('${dateIso}')" class="py-2 px-1 flex flex-col items-center justify-center transition ${isSelected ? 'bg-indigo-600 text-white font-bold' : 'text-slate-700 hover:bg-slate-100'}">
+                            <span class="text-[10px] uppercase ${isSelected ? 'text-indigo-100' : (isWeekend ? 'text-rose-500' : 'text-slate-400')}">${WEEKDAYS_SHORT[i]}</span>
+                            <span class="text-sm font-bold mt-0.5 ${!isSelected && hasRejected ? 'strike-rejected text-red-600' : ''}">${dt.getDate()}</span>
+                            <span class="mt-0.5 flex items-center gap-0.5">
+                                ${dayBookings.length ? `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-indigo-500'}"></span>` : ''}
+                                ${dayFree.length ? `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-emerald-200' : 'bg-emerald-500'}"></span>` : ''}
+                            </span>
+                        </button>`;
+
+                    const freeHtml = dayFree.map(fs => `
+                        <div onclick="event.stopPropagation(); app.selectDate('${dateIso}')" class="p-2 rounded-xl border border-dashed border-emerald-400 bg-emerald-50/70 text-emerald-900 cursor-pointer space-y-1">
+                            <div class="flex items-center justify-between gap-1 text-[11px] font-bold text-emerald-700">
+                                <span><i class="fa-regular fa-clock mr-1"></i>${escapeHtml(fs.startTime)}–${escapeHtml(fs.endTime)}</span>
+                                <span class="text-[9px] uppercase">Свободно</span>
+                            </div>
+                            <p class="text-[10px] text-emerald-800 truncate">${escapeHtml(fs.note || 'Площадка свободна')}</p>
+                        </div>`).join('');
+
+                    const bookingsHtml = dayBookings.map(b => {
+                        const status = this.getOverallBookingStatus(b);
+                        const disc = this.getDisciplineById(b.disciplineId);
+                        const teacher = this.getTeacherById(b.teacherId);
+                        const isMine = this.isTeacherRole() && this.state.activeTeacherId && b.teacherId === this.state.activeTeacherId;
+                        const docsCount = Array.isArray(b.prompterDocs) ? b.prompterDocs.length : 0;
+                        const dot = st => st === 'confirmed' ? 'bg-emerald-500' : (st === 'rejected' ? 'bg-red-500' : 'bg-amber-400');
+
+                        let cls = 'bg-amber-50/80 border-amber-200 text-amber-950';
+                        let tCls = 'text-amber-900';
+                        if (status === 'confirmed') { cls = 'bg-emerald-50/80 border-emerald-200 text-emerald-950'; tCls = 'text-emerald-800'; }
+                        else if (status === 'rejected') { cls = 'bg-red-50 border-red-300 text-red-950'; tCls = 'text-red-700 strike-rejected'; }
+                        if (isMine) cls += ' ring-1 ring-indigo-400';
+
+                        return `
+                            <div onclick="event.stopPropagation(); app.selectDate('${dateIso}')" class="p-2.5 rounded-xl border ${cls} cursor-pointer transition space-y-1">
+                                <div class="flex items-center justify-between gap-1">
+                                    <span class="text-[11px] font-extrabold tabular-nums ${tCls}">${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span>
+                                    <span class="inline-flex items-center gap-0.5"><span class="w-1.5 h-1.5 rounded-full ${dot(b.approvals.teacher?.status)}"></span><span class="w-1.5 h-1.5 rounded-full ${dot(b.approvals.editor?.status)}"></span><span class="w-1.5 h-1.5 rounded-full ${dot(b.approvals.studio?.status)}"></span></span>
+                                </div>
+                                <p class="text-xs font-bold leading-snug line-clamp-2 ${status === 'rejected' ? 'strike-rejected text-red-700' : 'text-slate-900'}">${escapeHtml(disc ? disc.name : 'Дисциплина')}</p>
+                                <p class="text-[11px] text-slate-600 truncate"><i class="fa-solid fa-chalkboard-user text-[10px] text-indigo-500 mr-1"></i>${escapeHtml(teacher ? teacher.name : '—')}</p>
+                                ${status === 'rejected' ? `<p class="text-[10px] font-bold text-red-600 uppercase">Занято / Отказ</p>` : ''}
+                                ${docsCount > 0 ? `<p class="text-[10px] font-semibold text-sky-700"><i class="fa-solid fa-file-lines mr-1"></i>Суфлёры: ${docsCount}</p>` : ''}
+                            </div>`;
+                    }).join('');
+
+                    let bottomBtn = '';
+                    if (this.canCreateBookings() || this.isTeacherRole()) {
+                        bottomBtn = `<button onclick="event.stopPropagation(); app.openBookingModal('${dateIso}')" class="w-full py-1.5 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-indigo-600 hover:bg-indigo-50/70 transition">+ Съёмка</button>`;
+                    } else if (this.canManageFreeSlots()) {
+                        bottomBtn = `<button onclick="event.stopPropagation(); app.openFreeSlotModal('${dateIso}')" class="w-full py-1.5 rounded-lg text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 transition">+ Свободно</button>`;
+                    }
+
+                    gridHtml += `
+                        <div onclick="app.selectDate('${dateIso}')" class="min-h-[260px] md:min-h-[430px] flex flex-col justify-between transition cursor-pointer ${isSelected ? 'bg-indigo-50/25 ring-2 ring-inset ring-indigo-600' : 'hover:bg-slate-50/60'}">
+                            <div>
+                                <div class="px-3 py-2.5 border-b border-slate-100 flex items-center justify-between">
+                                    <span class="text-xs font-bold uppercase tracking-wider ${isWeekend ? 'text-rose-500' : 'text-slate-500'}">${WEEKDAYS_SHORT[i]}</span>
+                                    <span class="text-xs sm:text-sm font-extrabold px-2 py-0.5 rounded-lg ${isSelected ? 'bg-indigo-600 text-white' : (hasRejected ? 'text-red-600 strike-rejected bg-red-50' : 'text-slate-900')}">${dt.getDate()} ${MONTHS_SHORT[dt.getMonth()]}</span>
+                                </div>
+                                <div class="p-2 space-y-2">${freeHtml}${bookingsHtml}${(!dayBookings.length && !dayFree.length) ? `<div class="py-8 text-center text-[11px] text-slate-400">Нет записей</div>` : ''}</div>
+                            </div>
+                            ${bottomBtn ? `<div class="p-2 pt-0">${bottomBtn}</div>` : ''}
+                        </div>`;
+                }
+                mobileStrip.innerHTML = stripHtml;
+                weekGrid.innerHTML = gridHtml;
+            },
+
+            renderListView() {
+                const wrapper = document.getElementById('listViewWrapper');
+                if (!wrapper) return;
+                const weekEnd = addDays(this.state.weekStart, 6);
+                const list = this.getFilteredBookings(this.data.bookings.filter(b => b.date >= this.state.weekStart && b.date <= weekEnd))
+                    .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+                if (!list.length) {
+                    wrapper.innerHTML = `<div class="p-10 text-center text-slate-500 text-sm">На выбранной неделе нет съёмок по фильтру.</div>`;
+                    return;
+                }
+                wrapper.innerHTML = list.map(b => {
+                    const st = this.getOverallBookingStatus(b);
+                    const disc = this.getDisciplineById(b.disciplineId);
+                    const teacher = this.getTeacherById(b.teacherId);
+                    const lbl = st === 'confirmed' ? 'Утверждено (3/3)' : (st === 'rejected' ? 'Отказ / Занято' : `Ожидает (${this.getConfirmedCount(b)}/3)`);
+                    const lblCls = st === 'confirmed' ? 'text-emerald-700' : (st === 'rejected' ? 'text-red-700' : 'text-amber-700');
+                    return `
+                        <div onclick="app.selectDate('${b.date}')" class="p-4 hover:bg-slate-50 cursor-pointer transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="space-y-1">
+                                <div class="flex flex-wrap items-center gap-2 text-xs">
+                                    <span class="font-extrabold tabular-nums ${st === 'rejected' ? 'strike-rejected text-red-600' : 'text-slate-900'}">${this.formatShortDate(b.date)} · ${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span>
+                                    <span class="font-bold ${lblCls}">${lbl}</span>
+                                </div>
+                                <p class="text-sm font-bold ${st === 'rejected' ? 'strike-rejected text-red-700' : 'text-slate-900'}">${escapeHtml(disc?.name || 'Дисциплина')}</p>
+                                <p class="text-xs text-slate-600">Преподаватель: <b>${escapeHtml(teacher?.name || '—')}</b></p>
+                            </div>
+                            <span class="text-xs font-semibold text-indigo-600 shrink-0">Открыть день →</span>
+                        </div>`;
+                }).join('');
+            },
+
+            renderDayPanel() {
+                const dateIso = this.state.selectedDate;
+                document.getElementById('selectedDateTitle').textContent = this.formatFullRussianDate(dateIso);
+                const freeContainer = document.getElementById('dayFreeSlotsContainer');
+                const bookingsContainer = document.getElementById('dayBookingsContainer');
+
+                const dayFree = this.data.freeSlots.filter(f => f.date === dateIso).sort((a, b) => a.startTime.localeCompare(b.startTime));
+                freeContainer.innerHTML = dayFree.length ? `
+                    <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-2">
+                        <p class="text-xs font-bold text-emerald-900"><i class="fa-regular fa-calendar-check text-emerald-600 mr-1.5"></i>Свободные окна площадки:</p>
+                        <div class="space-y-1.5">${dayFree.map(fs => {
+                            const studio = this.getStudioById(fs.studioId);
+                            return `
+                                <div class="bg-white rounded-lg border border-emerald-200 px-3 py-2 flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-bold text-emerald-800 tabular-nums">${escapeHtml(fs.startTime)} – ${escapeHtml(fs.endTime)}</p>
+                                        <p class="text-[11px] text-slate-600 truncate">${escapeHtml(studio?.name || '')}${fs.note ? ' • ' + escapeHtml(fs.note) : ''}</p>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        ${(this.canCreateBookings() || this.isTeacherRole()) ? `<button onclick="app.bookFromFreeSlot('${fs.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">Занять окно</button>` : ''}
+                                        ${this.canManageFreeSlots() ? `<button onclick="app.deleteFreeSlot('${fs.id}')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"><i class="fa-solid fa-trash-can text-xs"></i></button>` : ''}
+                                    </div>
+                                </div>`;
+                        }).join('')}</div>
+                    </div>` : '';
+
+                const dayBookings = this.getFilteredBookings(this.data.bookings.filter(b => b.date === dateIso));
+                if (!dayBookings.length) {
+                    bookingsContainer.innerHTML = `
+                        <div class="text-center py-10 px-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 space-y-2">
+                            <p class="text-sm font-bold text-slate-700">На этот день съёмок нет</p>
+                            <p class="text-xs text-slate-500">Выберите другой день недели или добавьте новую съёмку.</p>
+                            ${(this.canCreateBookings() || this.isTeacherRole()) ? `<button onclick="app.openBookingModal('${dateIso}')" class="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Назначить съёмку</button>` : ''}
+                        </div>`;
+                    return;
+                }
+                bookingsContainer.innerHTML = dayBookings.map(b => this.renderBookingDetailCard(b)).join('');
+            },
+
+            renderBookingDetailCard(b) {
+                const overall = this.getOverallBookingStatus(b);
+                const disc = this.getDisciplineById(b.disciplineId);
+                const teacher = this.getTeacherById(b.teacherId);
+                const editor = this.getEditorById(b.editorId);
+                const studio = this.getStudioById(b.studioId);
+                const discColor = this.getDisciplineColor(disc);
+                const canEdit = this.canEditBooking(b);
+                const docs = Array.isArray(b.prompterDocs) ? b.prompterDocs : [];
+                const isInlineOpen = Boolean(this.state.openInlinePrompterForms[b.id]);
+
+                const cardBorder = overall === 'confirmed' ? 'border-emerald-300 bg-emerald-50/20' : (overall === 'rejected' ? 'border-red-300 bg-red-50/30' : 'border-slate-200 bg-white');
+                const statusText = overall === 'confirmed' ? 'Утверждено (3/3)' : (overall === 'rejected' ? 'Занято / Отказ' : `Ожидает (${this.getConfirmedCount(b)}/3)`);
+                const statusCls = overall === 'confirmed' ? 'text-emerald-700' : (overall === 'rejected' ? 'text-red-700' : 'text-amber-700');
+
+                const rejectedItems = [];
+                if (b.approvals.teacher?.status === 'rejected') rejectedItems.push(`Преподаватель: ${b.approvals.teacher.reason || 'занято'}`);
+                if (b.approvals.editor?.status === 'rejected') rejectedItems.push(`Монтажёр (${editor?.name || '—'}): ${b.approvals.editor.reason || 'занято'}`);
+                if (b.approvals.studio?.status === 'rejected') rejectedItems.push(`Площадка (${studio?.name || '—'}): ${b.approvals.studio.reason || 'занято'}`);
+
+                const isDel = this.pendingDeleteBookingId === b.id;
+
+                return `
+                    <div class="rounded-2xl border ${cardBorder} p-4 shadow-xs space-y-3.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-sm font-extrabold tabular-nums px-2.5 py-1 rounded-xl ${overall === 'rejected' ? 'bg-red-100 text-red-700 strike-rejected' : 'bg-slate-900 text-white'}">${escapeHtml(b.startTime)} – ${escapeHtml(b.endTime)}</span>
+                            <span class="text-xs font-bold ${statusCls}">${statusText}</span>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <span class="inline-block text-[11px] font-bold px-2.5 py-1 rounded-lg border ${discColor.badge} ${overall === 'rejected' ? 'strike-rejected' : ''}">${escapeHtml(disc?.name || 'Дисциплина')}</span>
+                            ${b.topic ? `<p class="text-xs sm:text-sm font-semibold text-slate-800">${escapeHtml(b.topic)}</p>` : ''}
+                        </div>
+
+                        <div class="rounded-xl bg-sky-50/70 border border-sky-200/80 p-3 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[11px] font-extrabold uppercase tracking-wider text-sky-900"><i class="fa-solid fa-file-lines text-sky-600 mr-1"></i>Суфлёры (${docs.length})</span>
+                                ${canEdit ? `<button onclick="app.toggleInlinePrompterForm('${b.id}')" class="text-[11px] font-bold text-sky-700 bg-white px-2 py-0.5 rounded-md border border-sky-200">${isInlineOpen ? 'Скрыть' : '+ Ссылка'}</button>` : ''}
+                            </div>
+                            ${docs.length ? docs.map((d, i) => `
+                                <div class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-sky-200/90">
+                                    <a href="${escapeHtml(d.url)}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-sky-700 hover:underline truncate flex items-center gap-1.5"><i class="fa-solid fa-up-right-from-square text-[10px]"></i><span class="truncate">${escapeHtml(d.title || 'Суфлёр #' + (i + 1))}</span></a>
+                                    <div class="flex items-center gap-1 shrink-0">
+                                        <button onclick="app.copyPrompterLink('${b.id}', ${i})" class="w-6 h-6 text-slate-400 hover:text-sky-700"><i class="fa-regular fa-copy text-[11px]"></i></button>
+                                        ${canEdit ? `<button onclick="app.removeBookingPrompterLink('${b.id}', ${i})" class="w-6 h-6 text-slate-400 hover:text-red-600"><i class="fa-solid fa-xmark text-xs"></i></button>` : ''}
+                                    </div>
+                                </div>`).join('') : `<p class="text-[11px] text-sky-800/70">Ссылки пока не добавлены.</p>`}
+                            ${(canEdit && isInlineOpen) ? `
+                                <div class="pt-2 border-t border-sky-200/70 space-y-2">
+                                    <input type="text" id="inlineDocTitle_${b.id}" placeholder="Название" class="w-full px-2.5 py-1.5 bg-white border border-sky-200 rounded-lg text-xs">
+                                    <div class="flex gap-1.5">
+                                        <input type="url" id="inlineDocUrl_${b.id}" placeholder="https://docs.google.com/..." class="flex-1 px-2.5 py-1.5 bg-white border border-sky-200 rounded-lg text-xs">
+                                        <button onclick="app.saveInlinePrompterLink('${b.id}')" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold">Ок</button>
+                                    </div>
+                                </div>` : ''}
+                        </div>
+
+                        ${overall === 'rejected' ? `
+                            <div class="rounded-xl bg-red-50 border border-red-200 p-3 space-y-2">
+                                <p class="text-xs font-bold text-red-800">Дата зачёркнута — выбранное время занято:</p>
+                                <ul class="text-xs text-red-700 list-disc list-inside">${rejectedItems.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
+                                ${canEdit ? `<button onclick="app.openRescheduleModal('${b.id}')" class="w-full py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold">Выбрать другую дату (Перенести)</button>` : ''}
+                            </div>` : ''}
+
+                        <div class="space-y-2 pt-1">
+                            <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Согласование (3 стороны)</p>
+                            ${this.renderApprovalRow(b, 'teacher', 'Преподаватель', teacher?.name || '—', teacher?.email || '', 'fa-chalkboard-user')}
+                            ${this.renderApprovalRow(b, 'editor', 'Монтажёр', editor?.name || 'Кирилл Рекец', editor?.email || '', 'fa-film')}
+                            ${this.renderApprovalRow(b, 'studio', 'Площадка', studio?.name || 'Илья Даудов', studio?.email || '', 'fa-video')}
+                        </div>
+
+                        <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <span class="text-[11px] text-slate-400 tabular-nums">#${escapeHtml(b.id.slice(-6))}</span>
+                            ${canEdit ? `
+                                <div class="flex items-center gap-1">
+                                    <button onclick="app.openEditBookingModal('${b.id}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-700">Изменить</button>
+                                    <button onclick="app.deleteBooking('${b.id}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${isDel ? 'bg-red-600 text-white' : 'text-slate-400 hover:text-red-600'}">${isDel ? 'Точно удалить?' : '<i class="fa-regular fa-trash-can"></i>'}</button>
+                                </div>` : `<span class="text-[11px] text-slate-400">${this.isTeacherRole() ? 'Занято коллегой' : ''}</span>`}
+                        </div>
+                    </div>`;
+            },
+
+            renderApprovalRow(b, roleKey, roleLabel, personName, email, icon) {
+                const ap = b.approvals?.[roleKey] || { status: 'pending', reason: '' };
+                const canAct = this.canApproveForRole(b, roleKey);
+                const statusText = ap.status === 'confirmed' ? 'Подтверждено' : (ap.status === 'rejected' ? 'Отказ' : 'Ожидает');
+                const statusCls = ap.status === 'confirmed' ? 'text-emerald-700' : (ap.status === 'rejected' ? 'text-red-700' : 'text-amber-700');
+                const bg = ap.status === 'confirmed' ? 'bg-emerald-50/40 border-emerald-200/80' : (ap.status === 'rejected' ? 'bg-red-50/60 border-red-200' : 'bg-slate-50 border-slate-200');
+                return `
+                    <div class="p-2.5 rounded-xl border ${bg} space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">${escapeHtml(roleLabel)}</p>
+                                <p class="text-xs font-bold text-slate-800 truncate"><i class="fa-solid ${icon} text-slate-400 text-[11px] mr-1.5"></i>${escapeHtml(personName)}</p>
+                                ${email && this.isAdmin() ? `<p class="text-[10px] text-slate-500 truncate">${escapeHtml(email)}</p>` : ''}
+                            </div>
+                            <span class="text-[11px] font-bold shrink-0 ${statusCls}">${statusText}</span>
+                        </div>
+                        ${ap.status === 'rejected' && ap.reason ? `<p class="text-[11px] text-red-600 font-medium">Причина: ${escapeHtml(ap.reason)}</p>` : ''}
+                        ${canAct ? (ap.status === 'pending'
+                            ? `<div class="flex items-center gap-1.5 pt-1.5"><button onclick="app.approveRole('${b.id}','${roleKey}')" class="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Подтвердить</button><button onclick="app.openRejectModal('${b.id}','${roleKey}')" class="flex-1 py-1.5 rounded-lg bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-bold">Отказать</button></div>`
+                            : `<div class="flex justify-end pt-1"><button onclick="app.resetRoleDecision('${b.id}','${roleKey}')" class="text-[11px] font-semibold text-slate-500 hover:text-indigo-600 underline">Изменить решение</button></div>`
+                        ) : ''}
+                    </div>`;
+            },
+
+            async approveRole(id, roleKey) {
+                const b = this.data.bookings.find(x => x.id === id);
+                if (!b || !this.canApproveForRole(b, roleKey)) return;
+                b.approvals[roleKey] = { status: 'confirmed', reason: '', updatedAt: new Date().toISOString() };
+                await this.saveBookingDoc(b);
+                this.renderAll();
+                const allOk = this.getOverallBookingStatus(b) === 'confirmed';
+                void this.sendEmailNotification(allOk ? 'all_confirmed' : 'approved', b, { actorLabel: roleKey });
+                this.showToast(allOk ? 'Все 3 стороны подтвердили! Съёмка утверждена.' : 'Участие подтверждено', 'success');
+            },
+            async resetRoleDecision(id, roleKey) {
+                const b = this.data.bookings.find(x => x.id === id);
+                if (!b || !this.canApproveForRole(b, roleKey)) return;
+                b.approvals[roleKey] = { status: 'pending', reason: '', updatedAt: new Date().toISOString() };
+                await this.saveBookingDoc(b);
+                this.renderAll();
+            },
+            openRejectModal(id, roleKey) {
+                const b = this.data.bookings.find(x => x.id === id);
+                if (!b || !this.canApproveForRole(b, roleKey)) return;
+                document.getElementById('rejectBookingId').value = id;
+                document.getElementById('rejectRoleKey').value = roleKey;
+                document.getElementById('rejectReasonInput').value = 'Занято в это время';
+                const m = document.getElementById('rejectModal'); m.classList.remove('hidden'); m.classList.add('flex');
+            },
+            closeRejectModal() { const m = document.getElementById('rejectModal'); m.classList.add('hidden'); m.classList.remove('flex'); },
+            setRejectReason(text) { document.getElementById('rejectReasonInput').value = text; },
+            async confirmRejection(e) {
+                e.preventDefault();
+                const id = document.getElementById('rejectBookingId').value;
+                const roleKey = document.getElementById('rejectRoleKey').value;
+                const reason = document.getElementById('rejectReasonInput').value.trim() || 'Занято';
+                const b = this.data.bookings.find(x => x.id === id);
+                if (!b || !this.canApproveForRole(b, roleKey)) return this.closeRejectModal();
+                b.approvals[roleKey] = { status: 'rejected', reason, updatedAt: new Date().toISOString() };
+                await this.saveBookingDoc(b);
+                this.closeRejectModal();
+                this.renderAll();
+                void this.sendEmailNotification('rejected', b, { reason, actorLabel: roleKey });
+                this.showToast('Отказ зафиксирован: дата зачёркнута красным', 'error');
+            },
+
+            copyPrompterLink(id, idx) {
+                const docObj = this.data.bookings.find(x => x.id === id)?.prompterDocs?.[idx];
+                if (!docObj) return;
+                this.showToast(copyTextToClipboard(docObj.url) ? 'Ссылка скопирована' : 'Не удалось скопировать', 'success');
+            },
+            toggleInlinePrompterForm(id) {
+                this.state.openInlinePrompterForms[id] = !this.state.openInlinePrompterForms[id];
+                this.renderDayPanel();
+            },
+            async saveInlinePrompterLink(id) {
+                const b = this.data.bookings.find(x => x.id === id);
+                if (!b || !this.canEditBooking(b)) return;
+                const title = (document.getElementById(`inlineDocTitle_${id}`)?.value || '').trim();
+                let url = (document.getElementById(`inlineDocUrl_${id}`)?.value || '').trim();
+                if (!url) return this.showToast('Вставьте ссылку на Google Документ', 'error');
+                if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+                if (!Array.isArray(b.prompterDocs)) b.prompterDocs = [];
+                b.prompterDocs.push({ title: title || `Суфлёр #${b.prompterDocs.length + 1}`, url });
+                this.state.openInlinePrompterForms[id] = false;
+                await this.saveBookingDoc(b);
+                this.renderAll();
+            },
+            async removeBookingPrompterLink(id, idx) {
+                const b = this.data.bookings.find(x => x.id === id);
+                if (!b || !this.canEditBooking(b)) return;
+                b.prompterDocs.splice(idx, 1);
+                await this.saveBookingDoc(b);
+                this.renderAll();
+            },
+
+            addPrompterInputRow(title = '', url = '') {
+                const c = document.getElementById('prompterLinksContainer');
+                if (!c) return;
+                const row = document.createElement('div');
+                row.className = 'prompter-input-row grid grid-cols-1 sm:grid-cols-12 gap-2 items-center';
+                row.innerHTML = `
+                    <input type="text" placeholder="Название (Суфлёр 1)" value="${escapeHtml(title)}" class="prompter-title sm:col-span-4 px-3 py-2 bg-white border border-sky-200 rounded-xl text-xs">
+                    <div class="sm:col-span-8 flex items-center gap-1.5">
+                        <input type="url" placeholder="https://docs.google.com/document/d/..." value="${escapeHtml(url)}" class="prompter-url flex-1 px-3 py-2 bg-white border border-sky-200 rounded-xl text-xs">
+                        <button type="button" onclick="this.closest('.prompter-input-row').remove()" class="w-8 h-8 rounded-lg text-slate-400 hover:text-red-600"><i class="fa-solid fa-trash-can text-xs"></i></button>
+                    </div>`;
+                c.appendChild(row);
+            },
+            collectPrompterDocsFromForm() {
+                const docs = [];
+                document.querySelectorAll('#prompterLinksContainer .prompter-input-row').forEach((row, i) => {
+                    const title = (row.querySelector('.prompter-title')?.value || '').trim();
+                    let url = (row.querySelector('.prompter-url')?.value || '').trim();
+                    if (url) {
+                        if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+                        docs.push({ title: title || `Суфлёр #${i + 1}`, url });
+                    }
+                });
+                return docs;
+            },
+
+            openBookingModal(preselectedDate = null, presetFreeSlot = null) {
+                if (this.isTeacherRole() && !this.state.activeTeacherId) return this.openTeacherIdentityModal();
+                if (!this.canCreateBookings()) return;
+                this.state.isRescheduleMode = false;
+                document.getElementById('bookingEditId').value = '';
+                document.getElementById('bookingModalTitle').textContent = 'Назначить съёмочный день';
+                document.getElementById('rescheduleNotice').classList.add('hidden');
+                document.getElementById('keepRejectedHistory').checked = false;
+                document.getElementById('formTopic').value = '';
+                document.getElementById('formAutoConfirmTeacher').checked = this.isTeacherRole();
+                this.populateBookingFormSelects();
+                document.getElementById('formDate').value = presetFreeSlot ? presetFreeSlot.date : (preselectedDate || this.state.selectedDate);
+                document.getElementById('formStartTime').value = presetFreeSlot ? presetFreeSlot.startTime : '10:00';
+                document.getElementById('formEndTime').value = presetFreeSlot ? presetFreeSlot.endTime : '12:00';
+                if (presetFreeSlot?.studioId) document.getElementById('formStudio').value = presetFreeSlot.studioId;
+                document.getElementById('prompterLinksContainer').innerHTML = '';
+                this.addPrompterInputRow();
+                this.renderFreeSlotsQuickPick();
+                this.checkSlotConflicts();
+                const m = document.getElementById('bookingModal'); m.classList.remove('hidden'); m.classList.add('flex');
+            },
+            openEditBookingModal(id, isReschedule = false) {
+                const b = this.data.bookings.find(x => x.id === id);
+                if (!b || !this.canEditBooking(b)) return;
+                this.state.isRescheduleMode = isReschedule;
+                document.getElementById('bookingEditId').value = b.id;
+                document.getElementById('bookingModalTitle').textContent = isReschedule ? 'Перенос съёмки' : 'Редактировать съёмку';
+                document.getElementById('rescheduleNotice').classList.toggle('hidden', !isReschedule);
+                this.populateBookingFormSelects(b.disciplineId, b.teacherId);
+                document.getElementById('formDiscipline').value = b.disciplineId;
+                document.getElementById('formTeacher').value = b.teacherId;
+                document.getElementById('formEditor').value = b.editorId;
+                document.getElementById('formStudio').value = b.studioId;
+                document.getElementById('formTopic').value = b.topic || '';
+                document.getElementById('formDate').value = b.date;
+                document.getElementById('formStartTime').value = b.startTime;
+                document.getElementById('formEndTime').value = b.endTime;
+                document.getElementById('formAutoConfirmTeacher').checked = this.isTeacherRole();
+                const c = document.getElementById('prompterLinksContainer'); c.innerHTML = '';
+                if (b.prompterDocs?.length) b.prompterDocs.forEach(d => this.addPrompterInputRow(d.title, d.url));
+                else this.addPrompterInputRow();
+                this.renderDisciplineTeacherChips();
+                this.renderFreeSlotsQuickPick();
+                this.checkSlotConflicts();
+                const m = document.getElementById('bookingModal'); m.classList.remove('hidden'); m.classList.add('flex');
+            },
+            openRescheduleModal(id) { this.openEditBookingModal(id, true); },
+            closeBookingModal() { const m = document.getElementById('bookingModal'); m.classList.add('hidden'); m.classList.remove('flex'); },
+
+            populateBookingFormSelects(prefD = null, prefT = null) {
+                const discSel = document.getElementById('formDiscipline');
+                const teacherSel = document.getElementById('formTeacher');
+                const editorSel = document.getElementById('formEditor');
+                const studioSel = document.getElementById('formStudio');
+                let discs = this.data.disciplines;
+                if (this.isTeacherRole() && this.state.activeTeacherId) {
+                    const own = this.getDisciplinesForTeacher(this.state.activeTeacherId);
+                    if (own.length) discs = own;
+                }
+                discSel.innerHTML = discs.map(d => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`).join('');
+                if (prefD && discs.some(d => d.id === prefD)) discSel.value = prefD;
+                if (this.isTeacherRole() && this.state.activeTeacherId) {
+                    const t = this.getTeacherById(this.state.activeTeacherId);
+                    teacherSel.innerHTML = t ? `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>` : '';
+                    teacherSel.disabled = true;
+                } else {
+                    teacherSel.disabled = false;
+                    teacherSel.innerHTML = this.data.teachers.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+                }
+                editorSel.innerHTML = this.data.editors.map(e => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`).join('');
+                studioSel.innerHTML = this.data.studios.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+                if (prefT && !teacherSel.disabled) teacherSel.value = prefT;
+                else this.onDisciplineChange(discSel.value);
+            },
+            onDisciplineChange(discId) {
+                const disc = this.getDisciplineById(discId);
+                const sel = document.getElementById('formTeacher');
+                if (disc && !sel.disabled && disc.teacherIds?.length && !disc.teacherIds.includes(sel.value)) {
+                    sel.value = disc.teacherIds[0];
+                }
+                this.renderDisciplineTeacherChips();
+            },
+            renderDisciplineTeacherChips() {
+                const box = document.getElementById('disciplineTeachersHint');
+                const disc = this.getDisciplineById(document.getElementById('formDiscipline')?.value);
+                const sel = document.getElementById('formTeacher');
+                if (!box || !sel || this.isTeacherRole() || !disc || (disc.teacherIds || []).length <= 1) {
+                    if (box) box.classList.add('hidden');
+                    return;
+                }
+                box.classList.remove('hidden');
+                box.innerHTML = `<p class="text-[11px] font-bold text-indigo-900">Преподаватели дисциплины:</p><div class="flex flex-wrap gap-1.5">${disc.teacherIds.map(tid => {
+                    const t = this.getTeacherById(tid); if (!t) return '';
+                    return `<button type="button" onclick="app.selectFormTeacher('${t.id}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold border ${sel.value === tid ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-800 border-indigo-200'}">${escapeHtml(t.name)}</button>`;
+                }).join('')}</div>`;
+            },
+            selectFormTeacher(tid) { document.getElementById('formTeacher').value = tid; this.renderDisciplineTeacherChips(); },
+            renderFreeSlotsQuickPick() {
+                const box = document.getElementById('freeSlotsQuickPick');
+                if (!box) return;
+                if (!this.data.freeSlots.length) return box.classList.add('hidden');
+                box.classList.remove('hidden');
+                const sorted = [...this.data.freeSlots].sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+                box.innerHTML = `<p class="text-xs font-bold text-emerald-900">Свободные окна площадки:</p><div class="flex flex-wrap gap-1.5">${sorted.map(fs => `<button type="button" onclick="app.applyFreeSlotToForm('${fs.id}')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-semibold">${this.formatShortDate(fs.date)} · ${escapeHtml(fs.startTime)}–${escapeHtml(fs.endTime)}</button>`).join('')}</div>`;
+            },
+            applyFreeSlotToForm(id) {
+                const fs = this.data.freeSlots.find(x => x.id === id); if (!fs) return;
+                document.getElementById('formDate').value = fs.date;
+                document.getElementById('formStartTime').value = fs.startTime;
+                document.getElementById('formEndTime').value = fs.endTime;
+                if (fs.studioId) document.getElementById('formStudio').value = fs.studioId;
+                this.checkSlotConflicts();
+            },
+            bookFromFreeSlot(id) {
+                const fs = this.data.freeSlots.find(x => x.id === id);
+                if (fs) this.openBookingModal(fs.date, fs);
+            },
+            checkSlotConflicts() {
+                const dateVal = document.getElementById('formDate')?.value;
+                const startVal = document.getElementById('formStartTime')?.value;
+                const endVal = document.getElementById('formEndTime')?.value;
+                const studioVal = document.getElementById('formStudio')?.value;
+                const editId = document.getElementById('bookingEditId')?.value;
+                if (!dateVal || !startVal || !endVal) return;
+
+                const occBox = document.getElementById('dayOccupiedSlotsBox');
+                const sameDay = this.data.bookings.filter(b => b.date === dateVal && b.id !== editId).sort((a, b) => a.startTime.localeCompare(b.startTime));
+                occBox.classList.toggle('hidden', sameDay.length === 0);
+                if (sameDay.length) {
+                    occBox.innerHTML = `<p class="font-bold text-slate-800">Записи на ${this.formatShortDate(dateVal)}:</p><div class="flex flex-wrap gap-1.5">${sameDay.map(b => `<span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] ${this.getOverallBookingStatus(b) === 'rejected' ? 'strike-rejected text-red-600' : ''}"><b>${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</b> (${escapeHtml(this.getTeacherById(b.teacherId)?.name || '—')})</span>`).join('')}</div>`;
+                }
+                const match = this.data.freeSlots.find(fs => fs.date === dateVal && (!studioVal || fs.studioId === studioVal) && timeToMinutes(startVal) >= timeToMinutes(fs.startTime) && timeToMinutes(endVal) <= timeToMinutes(fs.endTime));
+                document.getElementById('freeMatchNotice').classList.toggle('hidden', !match);
+                if (match) document.getElementById('freeMatchNoticeText').textContent = `Время входит в свободное окно площадки (${match.startTime}–${match.endTime}).`;
+
+                const overlap = sameDay.find(b => this.getOverallBookingStatus(b) !== 'rejected' && intervalsOverlap(startVal, endVal, b.startTime, b.endTime));
+                document.getElementById('conflictWarning').classList.toggle('hidden', !overlap);
+                if (overlap) document.getElementById('conflictWarningText').textContent = `Пересечение с записью ${overlap.startTime}–${overlap.endTime} (${this.getTeacherById(overlap.teacherId)?.name || 'коллега'}).`;
+            },
+
+            async saveBooking(e) {
+                e.preventDefault();
+                const editId = document.getElementById('bookingEditId').value;
+                const disciplineId = document.getElementById('formDiscipline').value;
+                const topic = document.getElementById('formTopic').value.trim();
+                const date = document.getElementById('formDate').value;
+                const startTime = document.getElementById('formStartTime').value;
+                const endTime = document.getElementById('formEndTime').value;
+                const teacherId = (this.isTeacherRole() && this.state.activeTeacherId) ? this.state.activeTeacherId : document.getElementById('formTeacher').value;
+                const editorId = document.getElementById('formEditor').value;
+                const studioId = document.getElementById('formStudio').value;
+                const autoConfirm = document.getElementById('formAutoConfirmTeacher').checked;
+                const keepHistory = document.getElementById('keepRejectedHistory').checked;
+
+                if (timeToMinutes(endTime) <= timeToMinutes(startTime)) return this.showToast('Время окончания должно быть позже начала', 'error');
+                if (this.isTeacherRole()) {
+                    const c = this.data.bookings.find(b => b.id !== editId && b.date === date && this.getOverallBookingStatus(b) !== 'rejected' && intervalsOverlap(startTime, endTime, b.startTime, b.endTime));
+                    if (c) return this.showToast(`Время занято (${c.startTime}–${c.endTime})`, 'error');
+                }
+
+                const prompterDocs = this.collectPrompterDocsFromForm();
+                const nowIso = new Date().toISOString();
+                const freshApprovals = {
+                    teacher: { status: autoConfirm ? 'confirmed' : 'pending', reason: '', updatedAt: autoConfirm ? nowIso : null },
+                    editor: { status: 'pending', reason: '', updatedAt: null },
+                    studio: { status: 'pending', reason: '', updatedAt: null }
+                };
+
+                let targetBooking;
+                let eventType = 'created';
+                if (editId) {
+                    const ex = this.data.bookings.find(b => b.id === editId);
+                    if (!ex || !this.canEditBooking(ex)) return;
+                    if (this.state.isRescheduleMode && keepHistory) {
+                        targetBooking = { id: 'b_' + Date.now(), date, startTime, endTime, disciplineId, teacherId, editorId, studioId, topic, prompterDocs, approvals: freshApprovals };
+                        this.data.bookings.push(targetBooking);
+                        eventType = 'rescheduled';
+                    } else {
+                        const changed = ex.date !== date || ex.startTime !== startTime || ex.endTime !== endTime || ex.teacherId !== teacherId || ex.editorId !== editorId || ex.studioId !== studioId || this.state.isRescheduleMode;
+                        Object.assign(ex, { date, startTime, endTime, disciplineId, teacherId, editorId, studioId, topic, prompterDocs });
+                        if (changed) { ex.approvals = freshApprovals; eventType = 'rescheduled'; }
+                        targetBooking = ex;
+                    }
+                } else {
+                    targetBooking = { id: 'b_' + Date.now(), date, startTime, endTime, disciplineId, teacherId, editorId, studioId, topic, prompterDocs, approvals: freshApprovals };
+                    this.data.bookings.push(targetBooking);
+                }
+
+                this.state.selectedDate = date;
+                this.state.weekStart = getMondayOfDate(date);
+                await this.saveBookingDoc(targetBooking);
+                this.closeBookingModal();
+                this.renderAll();
+                void this.sendEmailNotification(eventType, targetBooking);
+                this.showToast(editId ? 'Съёмка обновлена' : 'Съёмка создана и отправлена на согласование', 'success');
+            },
+
+            async deleteBooking(id) {
+                const b = this.data.bookings.find(x => x.id === id);
+                if (!b || !this.canEditBooking(b)) return;
+                if (this.pendingDeleteBookingId !== id) {
+                    this.pendingDeleteBookingId = id;
+                    if (this.pendingDeleteTimer) clearTimeout(this.pendingDeleteTimer);
+                    this.pendingDeleteTimer = setTimeout(() => { this.pendingDeleteBookingId = null; this.renderDayPanel(); }, 3500);
+                    return this.renderDayPanel();
+                }
+                this.pendingDeleteBookingId = null;
+                this.data.bookings = this.data.bookings.filter(x => x.id !== id);
+                await this.deleteBookingDoc(id);
+                this.renderAll();
+                this.showToast('Съёмка удалена', 'info');
+            },
+
+            openFreeSlotModal(date = null) {
+                if (!this.canManageFreeSlots()) return;
+                document.getElementById('freeSlotStudio').innerHTML = this.data.studios.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+                document.getElementById('freeSlotDate').value = date || this.state.selectedDate;
+                document.getElementById('freeSlotNote').value = '';
+                this.renderFreeSlotsModalList();
+                const m = document.getElementById('freeSlotModal'); m.classList.remove('hidden'); m.classList.add('flex');
+            },
+            closeFreeSlotModal() { const m = document.getElementById('freeSlotModal'); m.classList.add('hidden'); m.classList.remove('flex'); },
+            async saveFreeSlot(e) {
+                e.preventDefault();
+                if (!this.canManageFreeSlots()) return;
+                const studioId = document.getElementById('freeSlotStudio').value;
+                const date = document.getElementById('freeSlotDate').value;
+                const startTime = document.getElementById('freeSlotStartTime').value;
+                const endTime = document.getElementById('freeSlotEndTime').value;
+                const note = document.getElementById('freeSlotNote').value.trim();
+                if (timeToMinutes(endTime) <= timeToMinutes(startTime)) return this.showToast('Время окончания должно быть позже начала', 'error');
+                const slot = { id: 'fs_' + Date.now(), studioId, date, startTime, endTime, note };
+                this.data.freeSlots.push(slot);
+                this.state.selectedDate = date;
+                this.state.weekStart = getMondayOfDate(date);
+                await this.saveFreeSlotDoc(slot);
+                document.getElementById('freeSlotNote').value = '';
+                this.renderFreeSlotsModalList();
+                this.renderAll();
+                this.showToast('Свободное окно добавлено', 'success');
+            },
+            async deleteFreeSlot(id) {
+                if (!this.canManageFreeSlots()) return;
+                this.data.freeSlots = this.data.freeSlots.filter(f => f.id !== id);
+                await this.deleteFreeSlotDoc(id);
+                this.renderFreeSlotsModalList();
+                this.renderAll();
+            },
+            renderFreeSlotsModalList() {
+                const el = document.getElementById('freeSlotsModalList'); if (!el) return;
+                if (!this.data.freeSlots.length) { el.innerHTML = `<p class="text-xs text-slate-400">Пока нет свободных окон.</p>`; return; }
+                const sorted = [...this.data.freeSlots].sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+                el.innerHTML = sorted.map(fs => `<div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"><span><b>${this.formatShortDate(fs.date)} · ${escapeHtml(fs.startTime)}–${escapeHtml(fs.endTime)}</b> ${fs.note ? `(${escapeHtml(fs.note)})` : ''}</span><button type="button" onclick="app.deleteFreeSlot('${fs.id}')" class="text-slate-400 hover:text-red-600"><i class="fa-solid fa-trash-can"></i></button></div>`).join('');
+            },
+
+            openTeacherIdentityModal() {
+                const closeBtn = document.getElementById('btnCloseTeacherModal');
+                if (closeBtn) { closeBtn.classList.toggle('hidden', !this.state.activeTeacherId); closeBtn.classList.toggle('flex', Boolean(this.state.activeTeacherId)); }
+                document.getElementById('teacherIdentityList').innerHTML = this.data.teachers.map(t => {
+                    const discs = this.getDisciplinesForTeacher(t.id);
+                    const sel = this.state.activeTeacherId === t.id;
+                    return `<button type="button" onclick="app.chooseTeacherIdentity('${t.id}')" class="w-full text-left p-3.5 rounded-xl border flex items-center justify-between gap-3 ${sel ? 'border-indigo-600 bg-indigo-50/80 ring-1 ring-indigo-600' : 'border-slate-200 hover:bg-slate-50'}"><div class="min-w-0"><p class="text-sm font-bold text-slate-900">${escapeHtml(t.name)}</p><p class="text-xs text-slate-500 truncate">${escapeHtml(discs.map(d => d.name).join(' • ') || 'Все дисциплины')}</p></div><i class="fa-solid fa-chevron-right text-xs text-indigo-500"></i></button>`;
+                }).join('');
+                const m = document.getElementById('teacherIdentityModal'); m.classList.remove('hidden'); m.classList.add('flex');
+            },
+            closeTeacherIdentityModal() { const m = document.getElementById('teacherIdentityModal'); m.classList.add('hidden'); m.classList.remove('flex'); },
+            chooseTeacherIdentity(tid) {
+                const t = this.getTeacherById(tid); if (!t) return;
+                this.state.activeTeacherId = tid;
+                try { sessionStorage.setItem(TEACHER_SESSION_KEY, tid); localStorage.setItem(TEACHER_SESSION_KEY, tid); } catch {}
+                this.closeTeacherIdentityModal();
+                this.renderAll();
+                this.showToast(`Вы вошли как ${t.name}`, 'success');
+            },
+
+            openShareLinksModal() {
+                if (!this.isAdmin()) return;
+                const baseInput = document.getElementById('shareBaseUrlInput');
+                if (baseInput && !baseInput.value) baseInput.value = this.getBaseSiteUrl();
+                const gasInput = document.getElementById('gasWebhookInput');
+                if (gasInput) gasInput.value = this.state.gasWebhookUrl || '';
+                this.renderShareLinksContent();
+                const m = document.getElementById('shareLinksModal'); m.classList.remove('hidden'); m.classList.add('flex');
+            },
+            closeShareLinksModal() { const m = document.getElementById('shareLinksModal'); m.classList.add('hidden'); m.classList.remove('flex'); },
+            buildRoleUrl(base, role, tid = '') {
+                const clean = (base || '').split('?')[0].trim() || 'https://ваш-ник.github.io/video-studio/';
+                const params = new URLSearchParams();
+                params.set('role', role);
+                if (tid) params.set('teacherId', tid);
+                return `${clean}?${params.toString()}`;
+            },
+            renderShareLinksContent() {
+                const cloudBadge = document.getElementById('cloudModalBadge');
+                const uploadBox = document.getElementById('cloudUploadControls');
+                if (cloudBadge && uploadBox) {
+                    if (this.state.cloudConnected) {
+                        cloudBadge.textContent = 'Firestore подключён';
+                        cloudBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800';
+                        uploadBox.classList.remove('hidden');
+                    } else {
+                        cloudBadge.textContent = 'Локальный режим';
+                        cloudBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800';
+                        uploadBox.classList.add('hidden');
+                    }
+                }
+                const emailBadge = document.getElementById('emailHookBadge');
+                if (emailBadge) {
+                    emailBadge.textContent = this.state.gasWebhookUrl ? 'Подключено' : 'Не подключено';
+                    emailBadge.className = this.state.gasWebhookUrl
+                        ? 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800'
+                        : 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-200 text-slate-700';
+                }
+
+                const base = document.getElementById('shareBaseUrlInput')?.value || '';
+                const edName = this.data.editors[0]?.name || 'Кирилл Рекец';
+                const stName = this.data.studios[0]?.name || 'Илья Даудов';
+                this.shareLinksMap = {};
+                const cards = [
+                    { key: 'teachers_common', role: 'teacher', tid: '', title: 'Общая ссылка для преподавателей', icon: 'fa-chalkboard-user', cls: 'border-indigo-200 bg-indigo-50/50 text-indigo-700' },
+                    { key: 'editor', role: 'editor', tid: '', title: `Ссылка монтажёра — ${edName}`, icon: 'fa-film', cls: 'border-violet-200 bg-violet-50/50 text-violet-700' },
+                    { key: 'studio', role: 'studio', tid: '', title: `Ссылка площадки — ${stName}`, icon: 'fa-video', cls: 'border-emerald-200 bg-emerald-50/50 text-emerald-700' }
+                ];
+                cards.forEach(c => { this.shareLinksMap[c.key] = this.buildRoleUrl(base, c.role, c.tid); });
+                this.data.teachers.forEach(t => { this.shareLinksMap['teacher_' + t.id] = this.buildRoleUrl(base, 'teacher', t.id); });
+
+                document.getElementById('shareLinksCardsContainer').innerHTML = cards.map(c => `
+                    <div class="p-3.5 rounded-xl border ${c.cls} space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs sm:text-sm font-bold text-slate-900"><i class="fa-solid ${c.icon} mr-1.5"></i>${escapeHtml(c.title)}</span>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="app.previewRole('${c.role}','${c.tid}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700">Проверить вид</button>
+                                <button type="button" onclick="app.copyShareLinkByKey('${c.key}')" class="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold">Скопировать</button>
+                            </div>
+                        </div>
+                        <input type="text" readonly value="${escapeHtml(this.shareLinksMap[c.key])}" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] font-mono text-slate-600">
+                    </div>`).join('') + `
+                    <details class="rounded-xl border border-slate-200 bg-white p-3.5">
+                        <summary class="text-xs font-bold text-slate-800 cursor-pointer">Персональные ссылки преподавателям (${this.data.teachers.length})</summary>
+                        <div class="mt-3 space-y-2 pt-2 border-t border-slate-100">
+                            ${this.data.teachers.map(t => `<div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200/80"><span class="text-xs font-semibold text-slate-800">${escapeHtml(t.name)}${t.email ? ` <span class="text-slate-400 font-normal">(${escapeHtml(t.email)})</span>` : ''}</span><div class="flex gap-1.5"><button type="button" onclick="app.previewRole('teacher','${t.id}')" class="px-2 py-1 rounded bg-white border border-slate-200 text-[11px] font-semibold">Вид</button><button type="button" onclick="app.copyShareLinkByKey('teacher_${t.id}')" class="px-2.5 py-1 rounded bg-indigo-600 text-white text-[11px] font-bold">Копировать</button></div></div>`).join('')}
+                        </div>
+                    </details>`;
+            },
+            copyShareLinkByKey(key) {
+                const url = this.shareLinksMap[key]; if (!url) return;
+                this.showToast(copyTextToClipboard(url) ? 'Ссылка скопирована' : 'Ошибка копирования', 'success');
+            },
+            previewRole(role, tid = '') {
+                this.closeShareLinksModal();
+                this.state.isPreviewingRole = true;
+                this.state.accessRole = role;
+                if (role === 'teacher') { this.state.activeTeacherId = tid; this.state.lockedTeacherFromUrl = Boolean(tid); }
+                document.getElementById('previewReturnLabel').textContent = `Предпросмотр: ${role}`;
+                this.renderAll();
+                if (role === 'teacher' && !tid) this.openTeacherIdentityModal();
+            },
+            exitRolePreview() {
+                this.state.isPreviewingRole = false;
+                this.state.accessRole = 'admin';
+                this.state.lockedTeacherFromUrl = false;
+                this.closeTeacherIdentityModal();
+                this.renderAll();
+            },
+
+            // === УЛУЧШЕННЫЕ СПРАВОЧНИКИ (EMAIL + ПРИВЯЗКА ПРЕПОДАВАТЕЛЕЙ К ДИСЦИПЛИНАМ) ===
+            openDirectoriesModal() {
+                if (!this.canManageDirectories()) return;
+                this.switchDirectoryTab(this.state.directoryTab || 'disciplines');
+                const m = document.getElementById('directoriesModal'); m.classList.remove('hidden'); m.classList.add('flex');
+            },
+            closeDirectoriesModal() { const m = document.getElementById('directoriesModal'); m.classList.add('hidden'); m.classList.remove('flex'); },
+            switchDirectoryTab(tab) {
+                this.state.directoryTab = tab;
+                ['disciplines', 'teachers', 'editors', 'studios'].forEach(k => {
+                    const btn = document.getElementById('dirTab_' + k); if (!btn) return;
+                    btn.className = k === tab
+                        ? 'px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap'
+                        : 'px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap';
+                });
+                this.renderDirectoryTabContent();
+            },
+            renderDirectoryTabContent() {
+                const c = document.getElementById('directoryContent'); if (!c) return;
+                if (this.state.directoryTab === 'disciplines') {
+                    c.innerHTML = `
+                        <form onsubmit="app.addDiscipline(event)" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                            <p class="text-xs font-bold uppercase tracking-wider text-slate-700">Новая дисциплина</p>
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <input type="text" id="newDiscName" required placeholder="Название дисциплины" class="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
+                                <select id="newDiscFirstTeacher" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">${this.data.teachers.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('')}</select>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0">+ Добавить</button>
+                            </div>
+                        </form>
+                        <div class="space-y-2.5">
+                            ${this.data.disciplines.map(d => {
+                                const attached = (d.teacherIds || []).map(tid => this.getTeacherById(tid)).filter(Boolean);
+                                const unattached = this.data.teachers.filter(t => !(d.teacherIds || []).includes(t.id));
+                                return `
+                                    <div class="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2.5">
+                                        <div class="flex items-start justify-between gap-2">
+                                            <p class="text-xs sm:text-sm font-bold text-slate-900">${escapeHtml(d.name)}</p>
+                                            ${this.data.disciplines.length > 1 ? `<button onclick="app.deleteDiscipline('${d.id}')" class="text-slate-400 hover:text-red-600 text-xs"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                                        </div>
+                                        <div class="flex flex-wrap gap-1.5">
+                                            ${attached.map(t => `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs">${escapeHtml(t.name)}${attached.length > 1 ? `<button onclick="app.removeTeacherFromDiscipline('${d.id}','${t.id}')" class="text-indigo-400 hover:text-red-600"><i class="fa-solid fa-xmark"></i></button>` : ''}</span>`).join('')}
+                                        </div>
+                                        ${unattached.length ? `
+                                            <div class="flex items-center gap-2 pt-1">
+                                                <select id="attachTeacher_${d.id}" class="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">${unattached.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('')}</select>
+                                                <button type="button" onclick="app.attachTeacherToDiscipline('${d.id}')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">Прикрепить</button>
+                                            </div>` : ''}
+                                    </div>`;
+                            }).join('')}
+                        </div>`;
+                } else if (this.state.directoryTab === 'teachers') {
+                    c.innerHTML = `
+                        <form onsubmit="app.addTeacherItem(event)" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                            <p class="text-xs font-bold uppercase tracking-wider text-slate-700">Добавить преподавателя</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <input type="text" id="newTeacherName" required placeholder="ФИО преподавателя" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
+                                <input type="email" id="newTeacherEmail" placeholder="Email (для Google и уведомлений)" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
+                            </div>
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Добавить преподавателя</button>
+                        </form>
+                        <div class="space-y-2">${this.data.teachers.map(t => `
+                            <div class="p-3 rounded-xl border border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center gap-2">
+                                <input type="text" value="${escapeHtml(t.name)}" id="tName_${t.id}" class="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold">
+                                <input type="email" value="${escapeHtml(t.email || '')}" id="tEmail_${t.id}" placeholder="email@example.com" class="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button onclick="app.saveTeacherEdit('${t.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">Сохранить</button>
+                                    ${this.data.teachers.length > 1 ? `<button onclick="app.deleteTeacher('${t.id}')" class="px-2 py-1.5 text-slate-400 hover:text-red-600"><i class="fa-solid fa-trash-can text-xs"></i></button>` : ''}
+                                </div>
+                            </div>`).join('')}
+                        </div>`;
+                } else if (this.state.directoryTab === 'editors') {
+                    c.innerHTML = this.renderPeopleTabHtml('editors', 'Монтажёра', 'newEditor', this.data.editors);
+                } else {
+                    c.innerHTML = this.renderPeopleTabHtml('studios', 'площадку / ответственного', 'newStudio', this.data.studios);
+                }
+            },
+            renderPeopleTabHtml(kind, label, prefix, items) {
+                return `
+                    <form onsubmit="app.addSimplePerson(event,'${kind}','${prefix}')" class="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input type="text" id="${prefix}Name" required placeholder="Имя / ${label}" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
+                        <input type="email" id="${prefix}Email" placeholder="Email для писем" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Добавить</button>
+                    </form>
+                    <div class="space-y-2">${items.map(item => `
+                        <div class="p-3 rounded-xl border border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center gap-2">
+                            <input type="text" value="${escapeHtml(item.name)}" id="${kind}_name_${item.id}" class="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold">
+                            <input type="email" value="${escapeHtml(item.email || '')}" id="${kind}_email_${item.id}" placeholder="email@example.com" class="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button onclick="app.saveSimplePersonEdit('${kind}','${item.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">Сохранить</button>
+                                ${items.length > 1 ? `<button onclick="app.deleteSimplePerson('${kind}','${item.id}')" class="px-2 py-1.5 text-slate-400 hover:text-red-600"><i class="fa-solid fa-trash-can text-xs"></i></button>` : ''}
+                            </div>
+                        </div>`).join('')}
+                    </div>`;
+            },
+
+            async addDiscipline(e) {
+                e.preventDefault();
+                const name = document.getElementById('newDiscName').value.trim();
+                const tid = document.getElementById('newDiscFirstTeacher').value;
+                if (!name) return;
+                this.data.disciplines.push({ id: 'd_' + Date.now(), name, teacherIds: tid ? [tid] : [], colorIdx: this.data.disciplines.length % DISCIPLINE_COLORS.length });
+                await this.saveDirectoriesToCloud();
+                this.populateFilterDropdowns(); this.renderDirectoryTabContent(); this.renderAll();
+                this.showToast('Дисциплина добавлена', 'success');
+            },
+            async attachTeacherToDiscipline(discId) {
+                const tid = document.getElementById(`attachTeacher_${discId}`)?.value;
+                const d = this.getDisciplineById(discId);
+                if (!d || !tid || d.teacherIds.includes(tid)) return;
+                d.teacherIds.push(tid);
+                await this.saveDirectoriesToCloud();
+                this.renderDirectoryTabContent(); this.renderAll();
+            },
+            async removeTeacherFromDiscipline(discId, tid) {
+                const d = this.getDisciplineById(discId);
+                if (!d || d.teacherIds.length <= 1) return;
+                d.teacherIds = d.teacherIds.filter(x => x !== tid);
+                await this.saveDirectoriesToCloud();
+                this.renderDirectoryTabContent(); this.renderAll();
+            },
+            async deleteDiscipline(id) {
+                if (this.data.disciplines.length <= 1) return;
+                this.data.disciplines = this.data.disciplines.filter(d => d.id !== id);
+                await this.saveDirectoriesToCloud();
+                this.populateFilterDropdowns(); this.renderDirectoryTabContent(); this.renderAll();
+            },
+            async addTeacherItem(e) {
+                e.preventDefault();
+                const name = document.getElementById('newTeacherName').value.trim();
+                const email = document.getElementById('newTeacherEmail').value.trim();
+                if (!name) return;
+                this.data.teachers.push({ id: 't_' + Date.now(), name, email });
+                await this.saveDirectoriesToCloud();
+                this.populateFilterDropdowns(); this.renderDirectoryTabContent(); this.renderAll();
+                this.showToast('Преподаватель добавлен', 'success');
+            },
+            async saveTeacherEdit(tid) {
+                const t = this.getTeacherById(tid); if (!t) return;
+                t.name = (document.getElementById(`tName_${tid}`)?.value || t.name).trim();
+                t.email = (document.getElementById(`tEmail_${tid}`)?.value || '').trim();
+                await this.saveDirectoriesToCloud();
+                this.populateFilterDropdowns(); this.renderAll();
+                this.showToast('Данные преподавателя сохранены', 'success');
+            },
+            async deleteTeacher(tid) {
+                if (this.data.teachers.length <= 1) return;
+                this.data.teachers = this.data.teachers.filter(t => t.id !== tid);
+                this.data.disciplines.forEach(d => { d.teacherIds = (d.teacherIds || []).filter(x => x !== tid); });
+                await this.saveDirectoriesToCloud();
+                this.populateFilterDropdowns(); this.renderDirectoryTabContent(); this.renderAll();
+            },
+            async addSimplePerson(e, kind, prefix) {
+                e.preventDefault();
+                const name = document.getElementById(`${prefix}Name`).value.trim();
+                const email = document.getElementById(`${prefix}Email`).value.trim();
+                if (!name) return;
+                this.data[kind].push({ id: kind[0] + '_' + Date.now(), name, email });
+                await this.saveDirectoriesToCloud();
+                this.populateFilterDropdowns(); this.renderDirectoryTabContent(); this.renderAll();
+                this.showToast('Запись добавлена', 'success');
+            },
+            async saveSimplePersonEdit(kind, id) {
+                const item = this.data[kind].find(x => x.id === id); if (!item) return;
+                item.name = (document.getElementById(`${kind}_name_${id}`)?.value || item.name).trim();
+                item.email = (document.getElementById(`${kind}_email_${id}`)?.value || '').trim();
+                await this.saveDirectoriesToCloud();
+                this.populateFilterDropdowns(); this.renderAll();
+                this.showToast('Изменения сохранены', 'success');
+            },
+            async deleteSimplePerson(kind, id) {
+                if (this.data[kind].length <= 1) return;
+                this.data[kind] = this.data[kind].filter(x => x.id !== id);
+                await this.saveDirectoriesToCloud();
+                this.populateFilterDropdowns(); this.renderDirectoryTabContent(); this.renderAll();
+            },
+
+            showToast(message, type = 'info') {
+                const c = document.getElementById('toastContainer'); if (!c) return;
+                const styles = { success: 'bg-slate-900 text-white border-emerald-500/40', error: 'bg-red-600 text-white border-red-400', info: 'bg-slate-800 text-white border-slate-600' };
+                const t = document.createElement('div');
+                t.className = `pointer-events-auto flex items-center gap-2 px-4 py-3 rounded-2xl shadow-xl border text-xs sm:text-sm font-semibold modal-animate ${styles[type] || styles.info}`;
+                t.innerHTML = `<span class="leading-snug">${escapeHtml(message)}</span>`;
+                c.appendChild(t);
+                setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.25s ease'; setTimeout(() => t.remove(), 260); }, 3600);
+            }
+        };
+
+        window.app = app;
+        window.addEventListener('DOMContentLoaded', () => app.init());
+    </script>
+</body>
+</html>
